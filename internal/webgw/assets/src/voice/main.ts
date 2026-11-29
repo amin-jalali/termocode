@@ -62,8 +62,8 @@ function tx(k: VoiceKey, why?: string): string {
 /** Ear is what listens and speaks. */
 export interface Ear {
   /** listen is continuous: each final transcript is one text; end comes
-   * once when it stops by itself (err says why). */
-  listen(lang: string, text: (t: string) => void, end: (err?: string) => void): void;
+   * once when it stops by itself (err says why; fatal: do not start again). */
+  listen(lang: string, text: (t: string) => void, end: (err?: string, fatal?: boolean) => void): void;
   stop(): void;
   say(text: string, lang: string): Promise<void>;
   hush(): void;
@@ -94,9 +94,10 @@ const why = (e: unknown): string => (e && typeof (e as { message?: unknown }).me
 
 function bridgeEar(b: SpeechBridge): Ear {
   let onText = (_: string): void => undefined;
-  let onEnd = (_?: string): void => undefined;
+  let onEnd = (_?: string, __?: boolean): void => undefined;
   b.addListener("result", (r) => r.text && onText(r.text));
-  b.addListener("end", (r) => onEnd(r.error));
+  // The app retries by itself: its "network" end is after its retries.
+  b.addListener("end", (r) => onEnd(r.error, r.error === "network"));
   return {
     listen(lang, text, end) {
       onText = text;
@@ -292,7 +293,9 @@ let tick = 0;
 /** reply: a message went by voice; its answer comes after index after. */
 let reply: { after: number; at: number } | null = null;
 
-const FATAL = new Set(["not-allowed", "service-not-allowed", "denied", "audio-capture"]);
+const DENIED = new Set(["not-allowed", "service-not-allowed", "denied", "audio-capture"]);
+/** UNABLE: no speech input on this device (the app's bridge). */
+const UNABLE = new Set(["unavailable"]);
 const QUIET = new Set(["", "no-speech", "aborted"]);
 
 function save(v: boolean): void {
@@ -342,13 +345,13 @@ function listen(): void {
   ear.listen(recLang(), heard, ended);
 }
 
-function ended(err?: string): void {
+function ended(err?: string, fatal = false): void {
   hearing = false;
   if (!on) return;
   const e = err ?? "";
-  if (FATAL.has(e)) {
+  if (DENIED.has(e) || UNABLE.has(e) || fatal) {
     turnOff();
-    note(tx("voice.denied"));
+    note(DENIED.has(e) ? tx("voice.denied") : tx("voice.stopped", e));
     return;
   }
   if (!QUIET.has(e)) note(tx("voice.stopped", e));
