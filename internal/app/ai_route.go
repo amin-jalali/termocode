@@ -93,6 +93,8 @@ func (m *Model) handleAIMsg(msg tea.Msg) (tea.Cmd, bool) {
 		return m.startAIWake(set), true
 	case aiWakeEventMsg:
 		return m.onAIWakeEvent(msg), true
+	case aiSpeakDoneMsg: // ai_voice_speak.go
+		return m.onAISpeakDone(msg), true
 	case aiHandoffMsg: // OMX-21 (ai_session_tools.go)
 		return m.onAIHandoff(msg), true
 	case aiMemoryDoneMsg: // ai_memory_extract.go

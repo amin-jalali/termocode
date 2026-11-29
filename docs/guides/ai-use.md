@@ -514,6 +514,20 @@ own cards.
   "hi termo" it shows **● Listening…**.
 - If the program stops or fails, a message shows why and voice wake
   turns off. Turning it off ends the program. The AI can never turn it on.
+- **Read aloud.** The reply to a message you sent by voice shows in the
+  chat and is also read aloud by the `"speak"` program. It gets the
+  words on stdin, or in place of `{text}`; `{lang}` is filled in. Code
+  blocks are left out. Typed messages are not read aloud. Say
+  "hi termo" again, or turn voice wake off, to stop the reading.
+
+  ```json
+  {
+    "speak": ["/path/to/s2t/.venv/bin/s2t", "speak", "--lang", "{lang}"]
+  }
+  ```
+
+  `s2t speak` uses Piper voices on this computer (English and Persian).
+  `["spd-say", "--wait", "{text}"]` works too. No sound file is kept.
 
 ### Files in and out of the chat
 

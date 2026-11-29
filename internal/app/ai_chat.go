@@ -820,9 +820,9 @@ func (m *Model) onAIChatDone(msg aiChatDoneMsg) tea.Cmd {
 	}
 	m.aiRestoreTurnDone()
 	m.persistAIState()
-	_, cmd := m.aiSyncIDE("", aiSyncDisk) // each tool synced already; this catches the rest
-	mem := m.aiMemoryAfterTurn()          // OM-2: lessons, beside the chat
-	queued := m.aiStartQueuedRun()        // G-API: a run the AI started waits for this turn
+	_, cmd := m.aiSyncIDE("", aiSyncDisk)                        // each tool synced already; this catches the rest
+	mem := tea.Batch(m.aiMemoryAfterTurn(), m.aiWakeAfterTurn()) // OM-2: lessons, beside the chat; a voice reply read aloud
+	queued := m.aiStartQueuedRun()                               // G-API: a run the AI started waits for this turn
 	if rc, ok := m.updateRestartAfterAI(); ok {
 		return tea.Batch(cmd, rc) // SCN-32: Restart waited for this turn
 	}

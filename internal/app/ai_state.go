@@ -88,10 +88,12 @@ type aiState struct {
 	// draft; kwProfile is the profile the next sendAIChat runs.
 	kwOff     bool
 	kwProfile string
-	side      aiSideChat // OMX-30: the side chat (ai_side.go)
-	home      aiHomeChat // MOB-16: the phone's background chat (web_chat_home.go)
-	dictate   *aiDictate // CMP-48: the running voice input (ai_dictate.go)
-	wake      *aiWake    // "hi termo": the running listen program (ai_voice_wake.go)
+	side      aiSideChat  // OMX-30: the side chat (ai_side.go)
+	home      aiHomeChat  // MOB-16: the phone's background chat (web_chat_home.go)
+	dictate   *aiDictate  // CMP-48: the running voice input (ai_dictate.go)
+	wake      *aiWake     // "hi termo": the running listen program (ai_voice_wake.go)
+	wakeSpeak bool        // the running turn was sent by voice: read the reply aloud (ai_voice_speak.go)
+	speaking  *aiSpeaking // the reply being read aloud
 	cfg       ai.Config
 	provider  ai.Provider
 	loadErr   string
