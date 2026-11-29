@@ -246,6 +246,8 @@ func (m *Model) handleAIConfirm(id string) (tea.Cmd, bool) {
 		return m.answerAIDictateSetup(id), true
 	case confirmKindAIDictateRec:
 		return m.answerAIDictateRec(id), true
+	case confirmKindAIWakeAsk: // "hi termo" (ai_voice_wake.go)
+		return m.answerAIWakeAsk(id), true
 	case confirmKindRunsStop: // runs_state.go
 		return m.answerRunsStop(id), true
 	case confirmKindAgentBoardResume: // agent_board.go (CMP-2)
@@ -478,6 +480,8 @@ func (m *Model) onAIConfirmClosed() tea.Cmd {
 		return m.answerMCPTrust("deny")
 	case confirmKindAIDictateRec: // CMP-48: Esc discards the words
 		return m.answerAIDictateRec("")
+	case confirmKindAIWakeAsk: // Esc: not sent, the words stay
+		return m.answerAIWakeAsk("")
 	case confirmKindMCPImportOther:
 		return m.answerMCPImportOther("cancel")
 	case confirmKindMCPElicit, confirmKindMCPElicitURL, confirmKindMCPElicitSend:

@@ -409,6 +409,7 @@ excluded	ai-profile-trust	security: trust decisions are made on the laptop
 excluded	ai-share-chat	laptop only: the share link and its QR code are made on the laptop, like Web: Share as Viewer
 excluded	ai-sign-in-claude	security: OAuth sign-in happens on the laptop
 excluded	ai-sign-out-claude	security: credentials are managed on the laptop
+excluded	ai-voice-wake	laptop only: the laptop's microphone; the page has its own "hi termo" in the browser
 excluded	buffer-info	laptop only: TUI status overlay
 excluded	cheat-sheet	laptop only: TUI shortcut sheet (the web has its own keys sheet)
 excluded	clipboard-history	laptop only: the laptop clipboard is never shared with the web

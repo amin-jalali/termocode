@@ -69,6 +69,7 @@ func TestAIUnconfiguredEntriesOnlyToast(t *testing.T) {
 			aiHistorySearchID, aiShareChatID, aiChatCommentsID, // saved chats need no provider
 			"ai-checkpoint-save",            // CMP-62: files and chats only
 			"ai-dictate", "ai-follow-agent", // CMP-48 voice input, CMP-68 editor toggle
+			aiWakePaletteID,   // "hi termo" listens without a provider
 			"help-bug-report": // a Help entry: a bug report needs no provider
 			continue
 		}

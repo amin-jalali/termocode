@@ -2378,6 +2378,7 @@ func (m Model) statusState() statusbar.State {
 		LSP:         m.lspChipClients(),
 		Ext:         append(append(m.extStatusTexts(), m.httpStatusTexts()...), append(m.aiNESStatusTexts(), m.aiFollowStatusTexts()...)...), // Group I, HTTP client, AI next edit, Follow Agent
 	}
+	st.Ext = append(st.Ext, m.aiWakeStatusTexts()...)   // "hi termo" listens (ai_voice_wake.go)
 	st.Ext = append(st.Ext, m.gitBlameStatusTexts()...) // last: statusSpans finds it there (git_blame_view.go)
 	if m.layoutHint != "" {                             // G-LAY: the layout just opened
 		st.Ext = append(st.Ext, "Layout: "+m.layoutHint)
