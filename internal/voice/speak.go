@@ -52,7 +52,7 @@ func Speak(ctx context.Context, s Settings, text string) (*Speaker, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, speakWait)
 	cmd := spawn.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Cancel = func() error { return interrupt(cmd) }
+	cmd.Cancel = func() error { return terminate(cmd) }
 	cmd.WaitDelay = 2 * time.Second
 	dieWithParent(cmd)
 	if stdin {
