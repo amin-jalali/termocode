@@ -82,6 +82,17 @@ func (m *Model) handleAIMsg(msg tea.Msg) (tea.Cmd, bool) {
 		return m.onAIHomeDone(msg), true
 	case aiDictateDoneMsg: // CMP-48 (ai_dictate.go)
 		return m.onAIDictateDone(msg), true
+	case aiWakeBootMsg: // "hi termo" (ai_voice_wake.go)
+		if !msg.on {
+			return nil, true
+		}
+		set, err := aiDictateLoad()
+		if err != nil {
+			return m.aiToastErr("Voice wake", err), true
+		}
+		return m.startAIWake(set), true
+	case aiWakeEventMsg:
+		return m.onAIWakeEvent(msg), true
 	case aiHandoffMsg: // OMX-21 (ai_session_tools.go)
 		return m.onAIHandoff(msg), true
 	case aiMemoryDoneMsg: // ai_memory_extract.go

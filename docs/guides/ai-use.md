@@ -474,6 +474,47 @@ input; nothing is sent until you press `Enter`.
   send the audio to their own online speech service. Click it again to
   stop. The words go into the box; press Send when you are ready.
 
+### Voice wake: "hi termo"
+
+Say **"hi termo"**, then what you want. termocode puts the words in the
+chat input and asks **Send?**. It sends only after you say **"yes"**
+(or **"بله"**) or press `Enter`. Say **"no"** (or **"نه"**) or press
+`Esc` to keep the words in the input. Risky AI actions still show their
+own cards.
+
+- It is off by default. Turn it on with **AI: Voice Wake "hi termo"
+  (on / off)**, or with `"wake": true` in `voice.json` (then it starts
+  with termocode).
+- Name the program that listens in `"listen"`. termocode records
+  nothing itself. The program reads the microphone, waits for
+  "hi termo" and prints one JSON line per event:
+
+  ```json
+  {"type": "ready"}
+  {"type": "wake", "text": "list my branches"}
+  {"type": "speech", "text": "yes"}
+  {"type": "error", "message": "no microphone"}
+  ```
+
+  `"wake"` with empty text means only "hi termo" was heard: the next
+  speech (within 12 seconds) is the message. A `"speech"` is only used
+  as the answer to **Send?**.
+- Example with the offline `s2t` tool (whisper models on this computer;
+  no sound is saved):
+
+  ```json
+  {
+    "wake": true,
+    "listen": ["/path/to/s2t/.venv/bin/s2t", "listen", "--lang", "{lang}"],
+    "language": "en"
+  }
+  ```
+
+- While it listens, the status bar shows **● hi termo**. After a bare
+  "hi termo" it shows **● Listening…**.
+- If the program stops or fails, a message shows why and voice wake
+  turns off. Turning it off ends the program. The AI can never turn it on.
+
 ### Files in and out of the chat
 
 Add files to your next message in three ways:

@@ -1,0 +1,16 @@
+  termocode                                       * hi termo                                       UTF-8   Ln 0, Col 0  
+  termocode                                      * Listening…                                      UTF-8   Ln 0, Col 0  
+╭────────────────────────────────────────────────────────────────────────╮
+│  ! * Send?                                                             │
+│──────────────────────────────────────────────────────────────────────  │
+│                                                                        │
+│  list my branches                                                      │
+│                                                                        │
+│  Say "yes" or press Enter to send. Say "no" or press Esc to keep it    │
+│  in the chat input.                                                    │
+│                                                                        │
+│                       Send      Keep in input                          │
+│                                                                        │
+│──────────────────────────────────────────────────────────────────────  │
+│   ←→  move    Enter  select    Esc  cancel                             │
+╰────────────────────────────────────────────────────────────────────────╯

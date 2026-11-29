@@ -61,6 +61,11 @@ type Settings struct {
 	Transcribe []string `json:"transcribe,omitempty"`
 	Language   string   `json:"language,omitempty"`
 	MaxSeconds int      `json:"max_seconds,omitempty"`
+	// Wake turns on "hi termo" (off by default): Listen is the program
+	// that listens for it and prints JSON lines (wake.go). {lang} is
+	// filled in.
+	Wake   bool     `json:"wake,omitempty"`
+	Listen []string `json:"listen,omitempty"`
 }
 
 // Load reads dir/voice.json (comments allowed). A missing file is not an
@@ -144,7 +149,15 @@ func DefaultBody() string {
   //   "transcribe": ["whisper-cli", "-nt", "-l", "{lang}", "-m", "/path/to/ggml-base.bin", "-f", "{wav}"],
   "command": [],
   "language": "",
-  "max_seconds": 60
+  "max_seconds": 60,
+  // "hi termo": with "wake": true termocode starts "listen" (or use AI:
+  // Voice Wake). It listens on the microphone, waits for "hi termo" and
+  // prints one JSON line per event. The words go into the chat input and
+  // termocode asks "Send?": say "yes" (بله) or press Enter to send.
+  // Example (the offline s2t tool):
+  //   "listen": ["/path/to/s2t/.venv/bin/s2t", "listen", "--lang", "{lang}"],
+  "wake": false,
+  "listen": []
 }
 `
 }

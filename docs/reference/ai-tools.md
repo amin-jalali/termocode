@@ -3095,6 +3095,7 @@ Search the web (Brave Search) and return titles, urls and short snippets. Read a
 | `ai-undo-turn` | AI: Undo Last Turn | never | the user undoes the AI's changes |
 | `ai-until-done` | AI: Work Until Done (toggle) | confirm (settings) |   |
 | `ai-usage` | AI: Usage | never | a read-only screen for the user; the AI cannot read its own bill |
+| `ai-voice-wake` | AI: Voice Wake "hi termo" (on / off) | never | it listens on the user's microphone; only the user turns it on |
 | `ai-web-tools` | AI: Web Tools… (fetch, search, docs, browser) | never | opens a picker or prompt that only the user can answer; use a typed tool |
 | `ai-worktrees` | AI: Agent Worktrees… | never | opens a picker or prompt that only the user can answer; use a typed tool |
 | `ai-worktrees-toggle` | AI: Toggle Agent Worktrees | never | AI provider, credentials and approvals stay with the user |
