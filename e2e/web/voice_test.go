@@ -281,3 +281,22 @@ func TestVoiceWakeUsesTheAppBridge(t *testing.T) {
 		t.Error("a refused microphone keeps hi termo on")
 	}
 }
+
+// The app's bridge ends listening for good with "unavailable" (no
+// recognizer on the device) or "network" (after its own retries): the
+// page stops, says why and forgets the choice; it does not start again.
+func TestVoiceWakeBridgeGivesUp(t *testing.T) {
+	for _, why := range []string{"unavailable", "network"} {
+		t.Run(why, func(t *testing.T) {
+			p, c := openVoice(t, Phone, fakeBridge)
+			voiceToggle(t, p, c, true)
+			p.WaitJS(`window.__voice.starts.length === 1 && document.documentElement.dataset.voice === "idle"`)
+			Eval[bool](p, `(window.__voice.on = false, window.__voice.ls.end({ error: `+jsq(why)+` }), true)`)
+			p.WaitJS(`document.querySelector(".voice-note")?.textContent === "Listening stopped: ` + why + `" && !("voice" in document.documentElement.dataset)`)
+			p.Holds(`window.__voice.starts.length === 1`, 1500*time.Millisecond)
+			if got := Eval[bool](p, `localStorage.getItem("termocode.voice") === null`); !got {
+				t.Error("hi termo stays on after the bridge gave up")
+			}
+		})
+	}
+}
