@@ -30,7 +30,6 @@ Open the palette with `F1` and type a few letters of a command. **Key** is the d
 | AI: Connect a Service… (GitHub, Linear, Slack, Notion, Sentry) | `ai-mcp-connect` |   |   |
 | AI: Delete Chat… | `ai-history-delete` |   |   |
 | AI: Dictate into Chat… (voice input) | `ai-dictate` |   |   |
-| AI: Voice Wake "hi termo" (on / off) | `ai-voice-wake` |   |   |
 | AI: Discard Proposed Edit | `ai-discard-proposal` |   |   |
 | AI: Doctor | `ai-doctor` |   |   |
 | AI: Edit Model Slots | `ai-models-edit` |   |   |
@@ -119,6 +118,7 @@ Open the palette with `F1` and type a few letters of a command. **Key** is the d
 | AI: Undo Last Turn | `ai-undo-turn` |   |   |
 | AI: Unlock Secrets | `secrets-unlock` |   |   |
 | AI: Usage | `ai-usage` |   |   |
+| AI: Voice Wake "hi termo" (on / off) | `ai-voice-wake` |   |   |
 | AI: Web Tools… (fetch, search, docs, browser) | `ai-web-tools` |   |   |
 | AI: Work Until Done (toggle) | `ai-until-done` |   |   |
 
