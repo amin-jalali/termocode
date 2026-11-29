@@ -28,6 +28,7 @@ var PhonePortraitSafari = Viewport{Name: "portrait-safari", W: 390, H: 664, Scal
 // machine's fonts).
 const tkShapeJS = `(() => {
   const r2 = (n) => Math.round(n * 100) / 100;
+  // Newer Chrome names a flex face's start and end "flow-start" and "flow-end" (the same places).
   const box = (e, o) => { const b = e.getBoundingClientRect(); return [r2(b.left - o.left), r2(b.top - o.top), r2(b.width), r2(b.height)]; };
   const kb = document.querySelector(".tk-dock:not([hidden]) .tk-kb");
   const o = kb.getBoundingClientRect();
@@ -37,7 +38,7 @@ const tkShapeJS = `(() => {
       const s = getComputedStyle(l);
       return [l.className, s.fontSize, s.lineHeight, s.letterSpacing, s.whiteSpace, s.overflowWrap, s.paddingLeft, s.paddingRight].join("|");
     });
-    return { key: k.dataset.key, cls: k.className, box: box(k, o), face: face ? box(face, o) : null, faceStyle: face ? (() => { const s = getComputedStyle(face); return [s.paddingLeft, s.paddingRight, s.justifyContent, s.textAlign].join("|"); })() : "", legends };
+    return { key: k.dataset.key, cls: k.className, box: box(k, o), face: face ? box(face, o) : null, faceStyle: face ? (() => { const s = getComputedStyle(face); return [s.paddingLeft, s.paddingRight, s.justifyContent.replace(/^flow-/, "flex-"), s.textAlign].join("|"); })() : "", legends };
   });
   return JSON.stringify({ kb: [r2(o.width), r2(o.height)], keys }, null, 1);
 })()`
