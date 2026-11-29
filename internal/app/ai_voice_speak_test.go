@@ -37,15 +37,13 @@ func speakModel(t *testing.T, s voice.Settings) (*Model, *[]*fakeSpeaker) {
 
 var speakSetUp = voice.Settings{Wake: true, Listen: wakeSetUp.Listen, Speak: []string{"s2t", "speak"}}
 
-// voiceTurn says "hi termo …", then "yes", and runs the AI turn.
+// voiceTurn says "hi termo …", answers the Send? card and runs the AI
+// turn (the spoken yes has its own tests: it presses the same Send).
 func voiceTurn(t *testing.T, m *Model, words string) {
 	t.Helper()
 	wakeOn(t, m)
 	hear(t, m, voice.Event{Type: voice.EventWake, Text: words})
-	w := m.aiS().wake
-	w.l.(*fakeWake).ch <- voice.Event{Type: voice.EventSpeech, Text: "yes"}
-	cmd, _ := m.handleAIMsg(m.aiWakeWait()())
-	driveAITurn(t, m, cmd)
+	driveAITurn(t, m, m.answerAIWakeAsk("send"))
 	if m.ai.streaming {
 		t.Fatal("still streaming")
 	}
