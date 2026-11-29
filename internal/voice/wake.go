@@ -17,8 +17,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 	"unicode"
 
 	"github.com/amin-jalali/termocode/internal/crash"
@@ -35,6 +38,9 @@ const (
 
 // maxLine caps one line of the listen program (bytes).
 const maxLine = 64 << 10
+
+// listenGrace is how long a stopped listen program may take to end.
+const listenGrace = 3 * time.Second
 
 // Event is one line of the listen program.
 type Event struct {
@@ -69,8 +75,8 @@ func Listen(ctx context.Context, s Settings) (*Listener, error) {
 	argv := s.ListenArgv()
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := spawn.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Cancel = func() error { return interrupt(cmd) }
-	cmd.WaitDelay = stopGrace
+	cmd.Cancel = func() error { return terminate(cmd) }
+	cmd.WaitDelay = listenGrace
 	dieWithParent(cmd)
 	l := &Listener{events: make(chan Event, 16), cancel: cancel, errOut: &capped{}}
 	cmd.Stderr = l.errOut
@@ -140,7 +146,20 @@ func parseEvent(line []byte) (Event, bool) {
 // Events are the program's events, closed when it ended.
 func (l *Listener) Events() <-chan Event { return l.events }
 
-// Stop ends the program (an interrupt, then for good after a grace).
+// terminate asks the program to end (SIGTERM: a shell in a loop ends on
+// it everywhere, unlike an interrupt); where that does not exist it is
+// ended at once.
+func terminate(cmd *exec.Cmd) error {
+	if cmd.Process == nil {
+		return nil
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		return cmd.Process.Kill()
+	}
+	return nil
+}
+
+// Stop ends the program (SIGTERM, then for good after a grace).
 // It is not an error.
 func (l *Listener) Stop() {
 	l.mu.Lock()
