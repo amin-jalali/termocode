@@ -88,9 +88,12 @@ type aiState struct {
 	// draft; kwProfile is the profile the next sendAIChat runs.
 	kwOff     bool
 	kwProfile string
-	side      aiSideChat // OMX-30: the side chat (ai_side.go)
-	home      aiHomeChat // MOB-16: the phone's background chat (web_chat_home.go)
-	dictate   *aiDictate // CMP-48: the running voice input (ai_dictate.go)
+	side      aiSideChat  // OMX-30: the side chat (ai_side.go)
+	home      aiHomeChat  // MOB-16: the phone's background chat (web_chat_home.go)
+	dictate   *aiDictate  // CMP-48: the running voice input (ai_dictate.go)
+	wake      *aiWake     // "hi termo": the running listen program (ai_voice_wake.go)
+	wakeSpeak bool        // the running turn was sent by voice: read the reply aloud (ai_voice_speak.go)
+	speaking  *aiSpeaking // the reply being read aloud
 	cfg       ai.Config
 	provider  ai.Provider
 	loadErr   string
@@ -646,6 +649,7 @@ func aiPaletteItems() []paletteEntry {
 		{"ai-chat-unschedule", "AI: Stop Chat Schedule", ""},
 		{"ai-side", "AI: Side Question…", ""},
 		{"ai-dictate", "AI: Dictate into Chat… (voice input)", ""},
+		{aiWakePaletteID, "AI: Voice Wake \"hi termo\" (on / off)", ""},
 		{"ai-plan-review", "AI: Review Waiting Plan", ""},
 		{"ai-agents", "AI: Toggle Agents Panel", "Alt+Shift+A"},
 		{"ai-worktrees", "AI: Agent Worktrees…", ""},
@@ -716,7 +720,7 @@ func (m *Model) dispatchAIPalette(id string) (tea.Cmd, bool) {
 		"ai-mcp-servers", "ai-mcp-log", "ai-mcp-config", "ai-mcp-connect", "ai-mcp-reconnect-all", "ai-mcp-profile", "ai-mcp-accounts", "ai-mcp-catalog", "ai-mcp-bundle", "ai-mcp-updates", "ai-mcp-reset-cache",
 		"ai-chat-unschedule",               // CMP-43: stopping paid runs needs no provider
 		"ai-agent-hooks", "ai-agent-packs", // agent CLI files need no provider
-		"ai-dictate",                                                    // CMP-48: a local voice program fills the input; nothing is sent
+		"ai-dictate", aiWakePaletteID, // CMP-48: a local voice program fills the input; nothing is sent without a yes
 		"ai-follow-agent",                                               // CMP-68: an editor toggle; it follows any agent's edits
 		"ai-rewind-turn", "ai-checkpoint-save", "ai-checkpoint-restore": // CMP-62: files and chats only
 	default:
@@ -865,6 +869,8 @@ func (m *Model) dispatchAIPalette(id string) (tea.Cmd, bool) {
 		return m.openAIChatUnschedule(), true
 	case "ai-dictate": // CMP-48 (ai_dictate.go)
 		return m.openAIDictate(), true
+	case aiWakePaletteID: // "hi termo" (ai_voice_wake.go)
+		return m.toggleAIWake(), true
 	case "ai-handoff": // OMX-21 (ai_session_tools.go)
 		return m.aiHandoff(), true
 	case chatDocsPaletteID: // CMP-94 (ai_chat_docs.go)

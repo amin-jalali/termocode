@@ -161,6 +161,7 @@ var aiAgentsNotForAI = map[string]string{
 	"ai-dial":                    "AI provider, credentials and approvals stay with the user; more effort costs the user more",
 	"ai-dial-next":               "AI provider, credentials and approvals stay with the user; more effort costs the user more",
 	"ai-dictate":                 "it listens on the user's microphone; only the user starts it",
+	aiWakePaletteID:              "it listens on the user's microphone; only the user turns it on",
 	"ai-discard-proposal":        "the user reviews proposed edits",
 	"ai-doc":                     "starts or changes an AI chat or edit; answer in this chat instead",
 	"ai-doctor":                  "a local diagnostic page for the user",

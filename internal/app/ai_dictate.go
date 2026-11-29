@@ -146,7 +146,7 @@ func (m *Model) answerAIDictateSetup(id string) tea.Cmd {
 		}
 	}
 	m.openFileAtLine(p, 1)
-	return m.aiInfo("Name your voice program in \"command\", save, then run AI: Dictate into Chat… again")
+	return m.aiInfo("Name your voice programs in " + voice.FileName + ", save, then try again")
 }
 
 // showAIDictateRec is the listening card.
