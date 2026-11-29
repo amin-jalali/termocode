@@ -9,7 +9,10 @@
 // and any sheet linked later) and desk.css's link. <html data-layout=
 // "phone"> marks it. A browser has no such bridge, so here nothing
 // changes; a page script cannot turn it on after the load either. The
-// file imports nothing: app.js and its budget do not grow.
+// file imports no value of the page: app.js and its budget do not grow.
+// It also runs "hi termo"'s small loader (voice/boot.ts), which loads
+// voice.js only when the voice wake is on.
+import "./voice/boot";
 
 /** PHONE_BELOW is lib/layout.ts' phone width: under 720 px. */
 const PHONE_BELOW = 720;

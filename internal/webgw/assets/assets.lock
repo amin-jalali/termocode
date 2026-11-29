@@ -3,10 +3,10 @@
 aictx.js sha384-tNkUX9p2dhSruDi7GTaAw22oK2G2yZ0JaOSHrPC7FJhNqxcOdSmj8plH2g51Cpcf 20848
 app-chunk-2.js sha384-howrBi+Tos/lDAwlZlOqe0tmucHuOywdPYapTbgfJ49/JlMrWKUE3Jwgp0AKRDvu 101116
 app-chunk-3.js sha384-fiJ33ETdzjdgudr32sxR3VFuxnpe4a1cXs9HIslBlEr0URVps2ORo7mJnxyR8JQv 9236
-app-chunk.js sha384-voZ9SrxlS1Qccrkq6SecMEZ7E1TGhe/EGhuxQz/r6zFoA5EiAugYclTKJwvUcvkO 215658
+app-chunk.js sha384-+naQR5AEJZjP05/ZL0A9KsInU/v4uhPss+xpIQhdtvkN5RgcXCdshi476ShPSEYC 215658
 app.css sha384-rFWjyQmc/hAs7Lob1b5e4fkjKEOW/udBzQklEdTKrDmdGKB5fwdoJ0E4PEaX77Qx 112666
 app.js sha384-cO4qhmALFDPzkeBsFlrVjKbs4MczNVbNpQRTnjaPD/KsG+cnHbIU1PdrGd4ljZBw 28461
-applayout.js sha384-DoIACqQ3BEJYUXu7U7gf98rZk5TzfSFg+llIRku1tEWx2a4K7xeNl3my11be0HQY 833
+applayout.js sha384-dznOtCxFz/JoHl7ZtM1Oi63MPaF7Mme9esKEvU29mPoUC6Iwqtv6fnTy8ugraIDh 1127
 coedit.js sha384-esnNViX6EaHCrpV7RVFAuPwGVYySWNcOfBtCXyaR6fNg6g643Ykbqv//60jI9gmB 4842
 desk.css sha384-KP4SIJ8JihztWHdTuq0ISmydZuMOd+SUOvEkO2QuyMv4biaJD06Ur/a7WE0p4Skd 111757
 device.js sha384-Tn787tG5ozPVKL4N9FTeheLppwu0Vrw1RKjFsltrlRQ6RjSTawMLJauT9WvoNzxi 11034
@@ -24,7 +24,7 @@ home.js sha384-wZvpUuBo3q9O6R5owTWtkWMx9XlL8Qa1HVUJE51kaGqFD4ojsVI9C4SUSlLOYua8 
 icon-maskable.svg sha384-jsUQFC456bVobLxEI3ZKbp9mW6SjO1Joa3U86iXD66qm+YF+smRbvNGYVLvYMqOf 201
 icon.svg sha384-1i6/INXc16ryIXQB25IUE2qoPWGgij99HXLf1+5KcACYRgURj9eQzm/tcozbgZjh 210
 icons/codicon.ttf sha384-ydwWqX1+Wu2d6/YNWz288+ntV4SOp+lwtNI+XWqY3797m8eIMAmbNR5P9SCqdB5N 125828
-index.html sha384-yW6YyBgFSLyEvs0t1ZKxuQFJlNtHFg/BrnZuA64/EFJV1D7WM2vT9yHI+TIKieEL 1417
+index.html sha384-8/NaDWGYT+y2VKyqMVD3eecedWjG2WnMhTLwfg5XrE954cg3eLR4QC2lEIAjk9Uf 1417
 kit.css sha384-5yTn0tvLA+HxjCDjd4mOAjjDHDSOmvqj1l8V2OnLw378SIwDrNN4wQOL5AouQjvi 106024
 kit.html sha384-AhsuZ79X8cmnhuYqwpzoFP7C2cY3o0xZDhvY0FRuw9DSHaJBxVe0VLYXoRkTazAC 719
 kit.js sha384-dxHcpA68EwiXX4wPc4ntHCI6OQfiJThAGwHHFgKD37TwAkXkZhuGKjGFZfL/oWbG 220282
@@ -49,10 +49,10 @@ picker.js sha384-H0yCC7n/lblkucx1AVMosl+BB4U5AAq9zqFXBZFO+jbdJVfTM2Ewb/YbxVX7zdl
 pterm.js sha384-Djxdg2xCRVMGSySItpVq/vKn3diZEQzXwts4gwyEnzdZmkHIlysgkSeQ15UoM3LR 2747
 queue.js sha384-1zGQikw2VzqNLlUuhxC9EE7yApM0PhkQhwum9eMrb2ERXVAra3O32b6fZkZ+wn3K 1091
 radial.css sha384-+FfepGF4nCfuF4dMwR1QYuMrGYRFdwwz+mJMKXiQLFSRUwo4YUHkEf9jHgr6mtqp 10306
-radial.js sha384-PwGLTo4fCJzNSp83xe89cxmuCivKzgDNm3guC3stsSz9iXqUrJCLm5vNPB4yg7cm 46372
-relay.html sha384-5UkTjWUUXF6nA27CInpBDOKp1nu7v/8QfHi0lGFhpZqAh64D3a7iNjsYKOHuGc+0 1519
-relay.js sha384-JgRWe4uCf08CNCV5lk8dlowzqcc/OozC1no+zm9YJEo25frxG8bkHY2dHlMB+rZ5 16200
-strings-fa.js sha384-zdVT1PdT2tXZLLUt6aqJb1QnJUXgPzHfvZGr0zmgCfvC/NUEmmjtjvm3kQFbAkei 105411
+radial.js sha384-IXqzmAj9RKA7XR994hX2dVC12afj24DO6YnNS10dm3esJrymbB8UxaAJ6uglo4Qb 46305
+relay.html sha384-5jHEo1ouTlRoHZ2j+ockqZoXaCQ/1ItlO1K05qHZ66ZSd3+1HRU0n5yd97pT2mcJ 1519
+relay.js sha384-iYe5ZjHEasD+CiOgtq8ADjpdD/EyrgmXdvxXvGr+4TMEAmqit2xr46obFNJnE9g4 16498
+strings-fa.js sha384-J8iDuunt7mFKdJaZRoA84E6mCj97bXEWfVi2jKmffRX2/MyzPMudFPBfj9vU9hc/ 106810
 tactile.css sha384-HAxB9JbV/+N+uVbyDWWynicu4Z9LU7Bj2CCVycK699IjnFtGwSK3DFfgX+2wby8l 6339
 tactile.js sha384-BeNOPAuu65RGiz/OxfLfOwpJ16P9IoK/s2NCHrs3E4wF/oHzvF8ryXLIoBzc/XWz 29010
 term.css sha384-H0qpGg0FZ1PL2ein2R8yRpFdADcHnRYO5/WzsLSwJqtmsjLcaVZ6LlZ72qpKiRJ9 5059
@@ -60,4 +60,6 @@ term.js sha384-d/vaU4Zk86RcnMcJ8UmrJrBIfU3XHmHqgBx7ac7xPJevM7O2Umm/sLfTmImtm1eg 
 tree-dir-open.svg sha384-tr80VN3Dh88PjeNEZjS/WOVrsJiCxfY1p8GJ8hXB/jqirL45volbOWz78gZV7qWD 271
 tree-dir.svg sha384-Dc9IDz+yRtODyz1mla6nbY90i7uni6Hri1amwTD2N760cIHoW7CghieSRL+WjJdh 258
 tree-file.svg sha384-4N5Cx6FLKwrIEx+69+SaFM8iIIAHaou9ke34u8yt7xtLaBU3EnhlWmge8CipDb+P 179
-workbench.js sha384-C8BzfbnWkyYSycbjkq1tADxwjFQg2gOM9aqPBffxNoJ3ONtcS0MuajGP1lrZQr6b 267374
+voice.css sha384-g2notqFO58Tae2dIhKP5P9fvjoAOKdlFBPYUL5OwnqJjaRpmVfimzZ714+OK43Ag 1839
+voice.js sha384-T9nYYMs4DBgP3NuhiL9jCS86A1/Si6ImCGCsOXr23g1XG5iY++zqirREARHLSGEA 9591
+workbench.js sha384-225AtQ40sSWaJEuaeNZLsfgZlYZsC4qORVukHcV6AgzAhTbfsFrAiSnRBF2Sn11j 267520

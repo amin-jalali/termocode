@@ -195,6 +195,8 @@ export function rings(host: RadialHost): Ring[] {
         { id: "tools-phone", label: "this device", icon: "phone", detail: "this phone's settings and paired devices", op: { to: more("phone") } },
         { id: "tools-settings", label: "settings", icon: "gear", detail: "the laptop's settings", op: { to: more("settings") } },
         { id: "tools-more", label: "more", icon: "list", detail: "the More list", op: { to: tab("more") } },
+        // "hi termo" on or off: voice/boot.ts (run before the page) hears the event and loads voice.js.
+        { id: "tools-voice", label: "hi termo", icon: "ask", detail: "voice wake on or off", op: { call: () => dispatchEvent(new Event("termocode-voice")) } },
       ],
     },
   ];

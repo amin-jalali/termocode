@@ -13,6 +13,9 @@ import { tunnelFetch } from "./http";
 import { keepRelaySignIn } from "./signin";
 import { makeSocketClass } from "./socket";
 import { Tunnel, type Wire } from "./tunnel";
+// "hi termo"'s small loader (voice.js only when the voice wake is on), as
+// applayout.ts runs it on the laptop's own page.
+import "../voice/boot";
 
 const CONF = "termocode.relay";
 const LINK = /^#r=([A-Za-z0-9_-]{22})&k=([A-Za-z0-9_-]{43})(?:&p=([A-Za-z0-9_-]{43}))?$/;
