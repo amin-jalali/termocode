@@ -131,6 +131,7 @@ func (m *Model) stopAIWake() {
 	}
 	s.wake.l.Stop()
 	s.wake = nil
+	m.stopAISpeak()
 }
 
 // aiWakeWait waits for the next event of the running program.
@@ -176,6 +177,7 @@ func (m *Model) onAIWakeEvent(msg aiWakeEventMsg) tea.Cmd {
 		return tea.Batch(next, c)
 	case voice.EventWake:
 		w.ready = true
+		m.stopAISpeak() // "hi termo" talks over the reading
 		if w.phase == aiWakeAsking {
 			return next // the card asks already: answer it first
 		}
@@ -239,7 +241,9 @@ func (m *Model) answerAIWakeAsk(id string) tea.Cmd {
 	if id != "send" {
 		return m.aiInfo("Not sent: the words stay in the chat input")
 	}
-	return m.submitAIInput()
+	cmd := m.submitAIInput()
+	s.wakeSpeak = s.streaming // sent: read the reply aloud (ai_voice_speak.go)
+	return cmd
 }
 
 // aiWakeStatusTexts is the status bar's listening mark.

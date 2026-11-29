@@ -66,6 +66,9 @@ type Settings struct {
 	// filled in.
 	Wake   bool     `json:"wake,omitempty"`
 	Listen []string `json:"listen,omitempty"`
+	// Speak reads the AI's reply to a spoken message aloud (speak.go):
+	// the words on stdin, or as {text}; {lang} is filled in.
+	Speak []string `json:"speak,omitempty"`
 }
 
 // Load reads dir/voice.json (comments allowed). A missing file is not an
@@ -157,7 +160,12 @@ func DefaultBody() string {
   // Example (the offline s2t tool):
   //   "listen": ["/path/to/s2t/.venv/bin/s2t", "listen", "--lang", "{lang}"],
   "wake": false,
-  "listen": []
+  "listen": [],
+  // The reply to a spoken message is also read aloud by "speak": it gets
+  // the words on stdin (or as {text}). No sound file is kept. Examples:
+  //   "speak": ["/path/to/s2t/.venv/bin/s2t", "speak", "--lang", "{lang}"],
+  //   "speak": ["spd-say", "--wait", "{text}"],
+  "speak": []
 }
 `
 }
