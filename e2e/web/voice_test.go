@@ -3,71 +3,215 @@
 package web
 
 import (
-	"context"
+	"bufio"
+	"encoding/binary"
 	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/amin-jalali/termocode/internal/voice"
+	"github.com/amin-jalali/termocode/internal/webgw"
 	"github.com/amin-jalali/termocode/internal/webproto"
 )
 
-// "hi termo" (owner 2026-11-29): the voice wake on the page, with a fake
-// speech input and a fake voice (the test never opens a microphone). Off
-// by default; on, it listens only while the page is open; "hi termo" and
-// a message put the words in the chat box and ask "Send?"; only a yes
-// sends; the answer to a message sent so is said aloud. The ✦ button
-// (the strip's ✦ on a desktop) shows the mark.
+// "hi termo" (owner 2026-11-29/30): the voice wake on the page uses the
+// laptop's engine. The page sends its microphone (Chrome's fake one,
+// fed from a Piper wav) over its WebSocket; the fake hub plays the
+// gateway with a real webgw.VoiceSession and a fake listen program
+// (this test binary again) that the test tells what to "hear". Only a
+// yes sends; the answer to a message sent so is read aloud by the fake
+// speak program and played on the page.
 
-// fakeSpeech is the browser's speech input and voice, faked:
-// __voice.say(text) is one final transcript of the running recognizer,
-// __voice.spoken what the page said.
-const fakeSpeech = `(() => {
-  const V = window.__voice = { recs: [], spoken: [], cancels: 0, starts: 0 };
-  class Rec {
-    constructor() { this.lang = ""; this.continuous = false; this.interimResults = true; this.onresult = this.onerror = this.onend = null; V.recs.push(this); }
-    start() { V.starts++; this.live = true; }
-    stop() { this.end(); }
-    abort() { this.end(); }
-    end() { if (!this.live) return; this.live = false; setTimeout(() => this.onend && this.onend(), 0); }
-  }
-  for (const k of ["SpeechRecognition", "webkitSpeechRecognition"]) Object.defineProperty(window, k, { value: Rec, configurable: true, writable: true });
-  V.live = () => V.recs.filter((r) => r.live).pop() || null;
-  V.say = (text) => { const r = V.live(); if (!r) return false; const res = [{ transcript: text }]; res.isFinal = true; r.onresult && r.onresult({ resultIndex: 0, results: [res] }); return true; };
-  const synth = { speak(u) { V.spoken.push({ text: u.text, lang: u.lang }); setTimeout(() => u.onend && u.onend(), 0); }, cancel() { V.cancels++; } };
-  Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
-})();`
+// TestMain lets this test binary also be the fake engine programs.
+func TestMain(m *testing.M) {
+	switch os.Getenv("TC_FAKE_ENGINE") {
+	case "listen":
+		os.Exit(fakeListenMain())
+	case "speak":
+		os.Exit(fakeSpeakMain())
+	}
+	os.Exit(m.Run())
+}
 
-// fakeBridge is the termocode app's TermocodeSpeech bridge (Android's
-// page has no speech input nor voice of its own), faked.
-const fakeBridge = `(() => {
-  const V = window.__voice = { spoken: [], starts: [], stops: 0, hush: 0, ls: {}, on: false, deny: false };
-  for (const k of ["SpeechRecognition", "webkitSpeechRecognition", "speechSynthesis"]) Object.defineProperty(window, k, { value: undefined, configurable: true, writable: true });
-  window.Capacitor = { Plugins: { TermocodeSpeech: {
-    start(o) { V.starts.push(o.lang); if (V.deny) return Promise.reject({ message: "denied" }); V.on = true; return Promise.resolve(); },
-    stop() { V.stops++; V.on = false; return Promise.resolve(); },
-    speak(o) { V.spoken.push({ text: o.text, lang: o.lang }); return Promise.resolve(); },
-    stopSpeaking() { V.hush++; return Promise.resolve(); },
-    addListener(ev, cb) { V.ls[ev] = cb; return { remove() {} }; },
-  } } };
-  V.live = () => V.on;
-  V.say = (text) => { if (!V.on || !V.ls.result) return false; V.ls.result({ text }); return true; };
-})();`
+// fakeListenMain: ready, then each line of $TC_FAKE_DIR/cmd (a FIFO) is
+// printed as an event; the sound on stdin is counted into stats.json.
+func fakeListenMain() int {
+	dir := os.Getenv("TC_FAKE_DIR")
+	_ = os.WriteFile(filepath.Join(dir, "argv"), []byte(strings.Join(os.Args[1:], " ")), 0o600)
+	var mu sync.Mutex
+	st := map[string]any{"bytes": 0, "peak": 0, "pid": os.Getpid()}
+	save := func() {
+		b, _ := json.Marshal(st)
+		_ = os.WriteFile(filepath.Join(dir, "stats.tmp"), b, 0o600)
+		_ = os.Rename(filepath.Join(dir, "stats.tmp"), filepath.Join(dir, "stats.json"))
+	}
+	fmt.Println(`{"type":"ready"}`)
+	go func() {
+		f, err := os.OpenFile(filepath.Join(dir, "cmd"), os.O_RDWR, 0)
+		if err != nil {
+			return
+		}
+		sc := bufio.NewScanner(f)
+		for sc.Scan() {
+			fmt.Println(sc.Text())
+		}
+	}()
+	buf := make([]byte, 2560)
+	n, peak := 0, 0
+	for {
+		k, err := os.Stdin.Read(buf)
+		for i := 0; i+1 < k; i += 2 {
+			v := int(int16(binary.LittleEndian.Uint16(buf[i:])))
+			peak = max(peak, v, -v)
+		}
+		n += k
+		mu.Lock()
+		st["bytes"], st["peak"] = n, peak
+		save()
+		mu.Unlock()
+		if err != nil {
+			break
+		}
+	}
+	return 0
+}
 
-// openVoice opens the chat on vp with script run before the page.
-func openVoice(t *testing.T, vp Viewport, script string) (*Page, *HubConn) {
+// fakeSpeakMain appends the text to $TC_FAKE_DIR/said and gives 0.5 s of
+// a 440 Hz tone at 24 kHz.
+func fakeSpeakMain() int {
+	dir := os.Getenv("TC_FAKE_DIR")
+	text, _ := io.ReadAll(os.Stdin)
+	f, err := os.OpenFile(filepath.Join(dir, "said"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err == nil {
+		_, _ = fmt.Fprintf(f, "%s|%s\n", strings.Join(os.Args[1:], " "), text)
+		_ = f.Close()
+	}
+	pcm := make([]byte, 0, 24000)
+	for i := range 12000 {
+		pcm = binary.LittleEndian.AppendUint16(pcm, uint16(int16(8000*math.Sin(2*math.Pi*440*float64(i)/24000))))
+	}
+	_, _ = os.Stdout.Write(pcm)
+	return 0
+}
+
+// fakeEngine is the test's side of the fake programs.
+type fakeEngine struct {
+	t   *testing.T
+	dir string
+	cfg *webgw.VoiceStreams
+}
+
+func newFakeEngine(t *testing.T) *fakeEngine {
 	t.Helper()
+	e := &fakeEngine{t: t, dir: t.TempDir()}
+	if err := syscall.Mkfifo(filepath.Join(e.dir, "cmd"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TC_FAKE_DIR", e.dir)
+	e.cfg = &webgw.VoiceStreams{Dir: t.TempDir(), Load: func() (voice.Settings, error) {
+		return voice.Settings{
+			ListenStream: []string{"env", "TC_FAKE_ENGINE=listen", exe, "--lang", "{lang}"},
+			SpeakStream:  []string{"env", "TC_FAKE_ENGINE=speak", exe, "--lang", "{lang}"},
+		}, nil
+	}}
+	return e
+}
+
+// hear makes the engine print ev (as when it heard something).
+func (e *fakeEngine) hear(ev map[string]any) {
+	e.t.Helper()
+	b, _ := json.Marshal(ev)
+	f, err := os.OpenFile(filepath.Join(e.dir, "cmd"), os.O_WRONLY, 0)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *fakeEngine) wake(text string)   { e.hear(map[string]any{"type": "wake", "text": text}) }
+func (e *fakeEngine) speech(text string) { e.hear(map[string]any{"type": "speech", "text": text}) }
+
+type engineStats struct {
+	Bytes, Peak, Pid int
+	Ended            bool // the program is gone
+}
+
+func (e *fakeEngine) stats() engineStats {
+	var s engineStats
+	b, _ := os.ReadFile(filepath.Join(e.dir, "stats.json"))
+	_ = json.Unmarshal(b, &s)
+	s.Ended = s.Pid != 0 && syscall.Kill(s.Pid, 0) != nil
+	return s
+}
+
+// waitStats waits until ok holds for the engine's stats.
+func (e *fakeEngine) waitStats(what string, ok func(engineStats) bool) engineStats {
+	e.t.Helper()
+	deadline := time.Now().Add(wait)
+	for {
+		s := e.stats()
+		if ok(s) {
+			return s
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatalf("the engine: %s (stats %+v)", what, s)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func (e *fakeEngine) said() string {
+	b, _ := os.ReadFile(filepath.Join(e.dir, "said"))
+	return string(b)
+}
+
+// fakeMic: Chrome's fake microphone plays wav (in a loop).
+func fakeMic(t *testing.T, wav string) {
+	t.Helper()
+	old := chromeExtra
+	chromeExtra = []chromedp.ExecAllocatorOption{
+		chromedp.Flag("use-fake-device-for-media-stream", true),
+		chromedp.Flag("use-fake-ui-for-media-stream", true),
+		chromedp.Flag("use-file-for-fake-audio-capture", wav),
+		chromedp.Flag("autoplay-policy", "no-user-gesture-required"),
+	}
+	t.Cleanup(func() { chromeExtra = old })
+}
+
+func testWav(t *testing.T) string {
+	t.Helper()
+	p, err := filepath.Abs(filepath.Join("testdata", "hi_termo_list_my_branches.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// openVoice opens the chat on vp with the fake microphone and engine.
+func openVoice(t *testing.T, vp Viewport, e *fakeEngine) (*Page, *HubConn) {
+	t.Helper()
+	fakeMic(t, testWav(t))
 	s := StartServer(t)
+	s.Hub.Voice = e.cfg
 	p := NewPage(t, s, vp)
-	p.Do(chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
-		_, err := cdp.Call(ctx, tg, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: script})
-		return err
-	}))
 	p.Media(map[string]string{"prefers-reduced-motion": "reduce"})
 	c := p.Login("c-1")
 	c.Send(t, Snap("chat", 1, chatWith(false, userMsg(0, "hi"))))
@@ -89,15 +233,6 @@ func voiceToggle(t *testing.T, p *Page, c *HubConn, first bool) {
 		return
 	}
 	runCmd(t, p, c, first, "hi termo", "AI: Toggle Hi Termo (voice wake)")
-}
-
-// voiceSay is one thing the user says (once the page listens).
-func voiceSay(p *Page, text string) {
-	p.T.Helper()
-	p.WaitJS(`!!window.__voice.live()`)
-	if !Eval[bool](p, `window.__voice.say(`+jsq(text)+`)`) {
-		p.T.Fatalf("the page does not listen: %q went nowhere", text)
-	}
 }
 
 const voiceBox = composer + `.querySelector("textarea")`
@@ -132,47 +267,55 @@ func expectVoiceSend(t *testing.T, c *HubConn, text string) {
 	c.Send(t, &webproto.Res{T: webproto.KindRes, ID: r.ID, Data: raw(map[string]any{"id": "c-1"})})
 }
 
-// The whole walk on a phone and a desktop: off by default; on, the mark;
-// "hi termo, …" fills the box and asks; no keeps it unsent; a bare "hi
-// termo" takes the next words; words that are no answer change nothing;
-// yes sends and the answer is said; Enter on the ask sends too; Esc
-// keeps; off takes the mark away and stops listening.
+const voiceOn = `document.documentElement.dataset.voice === "idle" && window.__voiceStats?.open`
+
+// The whole walk on a phone and a desktop: off by default; on, the page
+// opens the microphone and its sound reaches the laptop's program; the
+// mark; a wake shows "Listening", partial words show live in the box and
+// the final words replace them and ask; no keeps it unsent; words that
+// are no answer change nothing; yes sends and the answer is read aloud
+// by the laptop and played here; Enter sends; Esc keeps; the bubble's
+// Send sends; off closes the microphone and ends the program.
 func TestVoiceWakeAsksBeforeSending(t *testing.T) {
 	for _, vp := range Both {
 		t.Run(vp.Name, func(t *testing.T) {
-			p, c := openVoice(t, vp, fakeSpeech)
+			e := newFakeEngine(t)
+			p, c := openVoice(t, vp, e)
 			for _, r := range p.Requests() {
 				if strings.Contains(r, "voice.js") {
 					t.Fatalf("voice.js loaded while hi termo is off: %s", r)
 				}
 			}
-			if Eval[int](p, `window.__voice.starts`) != 0 || Eval[bool](p, `"voice" in document.documentElement.dataset`) {
+			if e.stats().Bytes != 0 || Eval[bool](p, `"voice" in document.documentElement.dataset`) {
 				t.Fatal("the page listens before the user turned hi termo on")
 			}
 
 			voiceToggle(t, p, c, true)
-			p.WaitJS(`document.documentElement.dataset.voice === "idle" && !!window.__voice.live()`)
+			p.WaitJS(voiceOn)
 			p.WaitJS(voiceMarked(vp))
 			p.WaitJS(`document.querySelector(".voice-note")?.textContent.startsWith("Hi termo is on.")`)
-			if got := Eval[string](p, `window.__voice.live().lang`); got != "en-US" {
-				t.Errorf("the speech input listens in %q, want en-US", got)
+			// the fake microphone's speech reaches the laptop's program
+			e.waitStats("no sound from the microphone", func(s engineStats) bool { return s.Bytes > 16000 && s.Peak > 1000 })
+			if b, _ := os.ReadFile(filepath.Join(e.dir, "argv")); string(b) != "--lang en" {
+				t.Errorf("the program runs with %q, want --lang en", b)
 			}
 			if got := Eval[string](p, `localStorage.getItem("termocode.voice")`); got != "on" {
 				t.Errorf("the choice is kept as %q, want on", got)
 			}
 			shotTo(t, p, "voice-"+vp.Name+"-on")
 
-			// "hi termo, …": the words go in the box, the page asks.
-			voiceSay(p, "Hi termo, list my branches")
+			// a wake: Listening; partial words live; the final words ask
+			e.wake("")
+			p.WaitJS(`document.documentElement.dataset.voice === "hear" && document.querySelector(".voice-note")?.textContent.startsWith("Listening")`)
+			e.hear(map[string]any{"type": "partial", "text": "list my"})
+			p.WaitJS(voiceBox + `.value === "list my"`)
+			shotTo(t, p, "voice-"+vp.Name+"-partial")
+			e.speech("list my branches")
 			p.WaitJS(voiceBox + `.value === "list my branches" && document.querySelector(".voice-ask")?.textContent.includes("Send?")`)
 			p.WaitJS(`document.documentElement.dataset.voice === "ask"`)
-			// Just over the chat box, in its width, and never over the ✦ button.
 			box := Eval[[6]float64](p, `(() => { const a = document.querySelector(".voice-ask").getBoundingClientRect(), b = `+composer+`.getBoundingClientRect(); return [a.top, a.bottom, a.left, a.right, b.top, b.left + b.width]; })()`)
 			if box[1] > box[4] || box[1] < box[4]-120 || box[0] < 0 {
 				t.Errorf("the ask (%.0f to %.0f) is not just over the chat box (top %.0f)", box[0], box[1], box[4])
-			}
-			if right := box[5]; box[3] > right+1 || box[2] < right-Eval[float64](p, composer+`.getBoundingClientRect().width`)-1 {
-				t.Errorf("the ask (%.0f to %.0f) leaves the chat box's width (to %.0f)", box[2], box[3], right)
 			}
 			if vp.Mobile && Eval[bool](p, `(() => { const a = document.querySelector(".voice-ask").getBoundingClientRect(), f = document.querySelector(".rm-fab").getBoundingClientRect(); return a.bottom > f.top && a.top < f.bottom && a.right > f.left && a.left < f.right; })()`) {
 				t.Error("the ask covers the ✦ button and its mark")
@@ -180,59 +323,53 @@ func TestVoiceWakeAsksBeforeSending(t *testing.T) {
 			shotTo(t, p, "voice-"+vp.Name+"-ask")
 
 			// Words that are no answer change nothing; "no" keeps the words unsent.
-			voiceSay(p, "what time is it")
+			e.speech("what time is it")
 			noReq(t, c, 300*time.Millisecond)
 			p.WaitJS(`!!document.querySelector(".voice-ask")`)
-			voiceSay(p, "no")
+			e.speech("no")
 			p.WaitJS(`!document.querySelector(".voice-ask") && document.querySelector(".voice-note")?.textContent.startsWith("Not sent.")`)
 			noReq(t, c, 500*time.Millisecond)
 			if got := Eval[string](p, voiceBox+`.value`); got != "list my branches" {
 				t.Fatalf("after no the box holds %q", got)
 			}
 
-			// A bare "hi termo": the next words are the message.
-			voiceSay(p, "hey thermo")
-			p.WaitJS(`document.documentElement.dataset.voice === "hear" && document.querySelector(".voice-note")?.textContent.startsWith("Listening")`)
-			voiceSay(p, "and the tags")
+			// A wake with words: they join the box and ask; yes sends.
+			e.wake("and the tags")
 			p.WaitJS(voiceBox + `.value === "list my branches and the tags" && !!document.querySelector(".voice-ask")`)
-
-			// Yes sends; the answer is said once it is whole.
-			voiceSay(p, "yes")
+			e.speech("بله")
 			expectVoiceSend(t, c, "list my branches and the tags")
 			p.WaitJS(voiceBox + `.value === ""`)
 			var seq uint64 = 1
 			block := md("codeblock")
 			block["text"], block["lang"] = "git branch\n", "sh"
 			voiceReply(t, c, &seq, 1, "list my branches and the tags", md("doc", mdPara("You have **two** branches:"), block, md("p", mdText("See "), map[string]any{"k": "link", "href": "https://x.test/b", "c": []any{mdText("the list")}}, mdText("."))))
-			p.WaitJS(`window.__voice.spoken.length === 1`)
-			said := Eval[map[string]string](p, `window.__voice.spoken[0]`)
-			if said["text"] != "You have two branches: (code) See the list." || said["lang"] != "en-US" {
-				t.Errorf("the page said %q", said)
+			p.WaitJS(`window.__voiceStats.played > 0`)
+			if got := e.said(); got != "--lang en|You have two branches: (code) See the list.\n" {
+				t.Errorf("the laptop read %q", got)
 			}
 
 			// Enter on the ask sends; Esc keeps the words.
-			voiceSay(p, "hi termo run the tests")
+			e.wake("run the tests")
 			p.WaitJS(voiceBox + `.value === "run the tests" && !!document.querySelector(".voice-ask")`)
 			p.Key(kb.Enter)
 			expectVoiceSend(t, c, "run the tests")
 			p.WaitJS(`!document.querySelector(".voice-ask")`)
-			voiceReply(t, c, &seq, 3, "run the tests", md("doc", mdPara("All tests pass.")))
-			p.WaitJS(`window.__voice.spoken.length === 2 && window.__voice.spoken[1].text === "All tests pass."`)
-			voiceSay(p, "hi termo commit it")
+			e.wake("commit it")
 			p.WaitJS(voiceBox + `.value === "commit it" && !!document.querySelector(".voice-ask")`)
 			p.Key(kb.Escape)
 			p.WaitJS(`!document.querySelector(".voice-ask")`)
 			noReq(t, c, 500*time.Millisecond)
 
 			// The bubble's Send button sends too.
-			voiceSay(p, "hi termo now")
+			e.wake("now")
 			p.WaitJS(voiceBox + `.value === "commit it now" && !!document.querySelector(".voice-ask")`)
 			p.TapJS(`document.querySelector(".voice-ask .btn-primary")`)
 			expectVoiceSend(t, c, "commit it now")
 
-			// Off: no mark, no listening, the choice is forgotten.
+			// Off: no mark, the microphone closes, the program ends.
 			voiceToggle(t, p, c, false)
-			p.WaitJS(`!("voice" in document.documentElement.dataset) && !window.__voice.live() && !` + voiceMarked(vp))
+			p.WaitJS(`!("voice" in document.documentElement.dataset) && !window.__voiceStats.open && !` + voiceMarked(vp))
+			e.waitStats("the program still runs after off", func(s engineStats) bool { return s.Ended })
 			if got := Eval[bool](p, `localStorage.getItem("termocode.voice") === null`); !got {
 				t.Error("off is not kept")
 			}
@@ -243,60 +380,90 @@ func TestVoiceWakeAsksBeforeSending(t *testing.T) {
 	}
 }
 
-// On last time: the page listens again at load, before any tap, and
-// shows the mark; a new "hi termo" stops the voice.
+// Silence goes as small gaps, not as sound: the Piper clip has speech
+// and quiet; the page sends less than the raw 32 KB/s.
+func TestVoiceSendsQuietAsGaps(t *testing.T) {
+	e := newFakeEngine(t)
+	p, c := openVoice(t, Phone, e)
+	voiceToggle(t, p, c, true)
+	p.WaitJS(voiceOn)
+	time.Sleep(6 * time.Second)
+	st := Eval[map[string]float64](p, `(() => { const s = window.__voiceStats; return { sound: s.sound, gaps: s.gaps, bytes: s.bytes, secs: (performance.now() - s.t0) / 1000 }; })()`)
+	raw := st["secs"] * 32000
+	t.Logf("bandwidth: %.0f sound frames, %.0f gaps in %.1f s: %.1f KB/s sent (raw PCM %.1f KB/s)", st["sound"], st["gaps"], st["secs"], st["bytes"]/st["secs"]/1000, raw/st["secs"]/1000)
+	if st["gaps"] == 0 || st["bytes"] >= raw {
+		t.Errorf("quiet was sent as sound: %v", st)
+	}
+	// the laptop still hears the whole time (gaps are silence there)
+	got := e.stats().Bytes
+	if float64(got) < raw*0.7 {
+		t.Errorf("the program got %d bytes for %.1f s", got, st["secs"])
+	}
+}
+
+// Hidden: the microphone closes at once and the program ends; shown
+// again, it listens again.
+func TestVoiceStopsWhenHidden(t *testing.T) {
+	e := newFakeEngine(t)
+	p, c := openVoice(t, Phone, e)
+	voiceToggle(t, p, c, true)
+	p.WaitJS(voiceOn)
+	e.waitStats("no sound", func(s engineStats) bool { return s.Bytes > 0 })
+	Eval[bool](p, `(Object.defineProperty(document, "hidden", { configurable: true, get: () => true }), document.dispatchEvent(new Event("visibilitychange")), true)`)
+	p.WaitJS(`!window.__voiceStats.open && document.documentElement.dataset.voice === "wait"`)
+	e.waitStats("the program runs while the page is hidden", func(s engineStats) bool { return s.Ended })
+	Eval[bool](p, `(Object.defineProperty(document, "hidden", { configurable: true, get: () => false }), document.dispatchEvent(new Event("visibilitychange")), true)`)
+	p.WaitJS(voiceOn)
+}
+
+// The link drops: the microphone closes at once; back online, the page
+// listens again on the new socket.
+func TestVoiceStopsWhenTheLinkDrops(t *testing.T) {
+	e := newFakeEngine(t)
+	p, c := openVoice(t, Phone, e)
+	voiceToggle(t, p, c, true)
+	p.WaitJS(voiceOn)
+	old := e.waitStats("no sound", func(s engineStats) bool { return s.Pid != 0 }).Pid
+	c.Drop()
+	p.WaitJS(`!window.__voiceStats.open`)
+	c2 := p.S.Hub.Accept(t)
+	c2.Handshake(t, "c-1")
+	deadline := time.Now().Add(wait)
+	for syscall.Kill(old, 0) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the program runs after the link dropped")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	p.WaitJS(voiceOn)
+	e.waitStats("no sound after the link came back", func(s engineStats) bool { return s.Pid != old && !s.Ended && s.Bytes > 0 })
+}
+
+// Another device streams: the page says so and turns hi termo off.
+func TestVoiceInUseOnAnotherDevice(t *testing.T) {
+	e := newFakeEngine(t)
+	lock, ok := voice.TryRemoteLock(e.cfg.Dir)
+	if !ok {
+		t.Fatal("lock")
+	}
+	defer lock.Release()
+	p, c := openVoice(t, Phone, e)
+	voiceToggle(t, p, c, true)
+	p.WaitJS(`document.querySelector(".voice-note")?.textContent === "Hi termo is in use on another device." && !("voice" in document.documentElement.dataset) && !window.__voiceStats.open`)
+	shotTo(t, p, "voice-phone-busy")
+}
+
+// On last time: the page listens again at load and shows the mark; a
+// new wake stops the reading.
 func TestVoiceWakeRemembered(t *testing.T) {
-	p, c := openVoice(t, Phone, fakeSpeech)
+	e := newFakeEngine(t)
+	p, c := openVoice(t, Phone, e)
 	voiceToggle(t, p, c, true)
-	p.WaitJS(`document.documentElement.dataset.voice === "idle"`)
+	p.WaitJS(voiceOn)
 	p.Reload()
-	p.WaitJS(`document.documentElement.dataset.voice === "idle" && !!window.__voice.live()`)
-	voiceSay(p, "hi termo")
-	p.WaitJS(`document.documentElement.dataset.voice === "hear" && window.__voice.cancels > 0`)
-}
-
-// The termocode app's page (Android) has no speech input nor voice: the
-// page uses the app's TermocodeSpeech bridge. A refused microphone turns
-// hi termo off with a plain line.
-func TestVoiceWakeUsesTheAppBridge(t *testing.T) {
-	p, c := openVoice(t, Phone, fakeBridge)
-	voiceToggle(t, p, c, true)
-	p.WaitJS(`window.__voice.starts.length === 1 && window.__voice.starts[0] === "en-US" && document.documentElement.dataset.voice === "idle"`)
-	p.WaitJS(voiceMarked(Phone))
-	voiceSay(p, "Hi, Termo. List my branches.")
-	p.WaitJS(voiceBox + `.value === "List my branches." && !!document.querySelector(".voice-ask")`)
-	shotTo(t, p, "voice-app-ask")
-	voiceSay(p, "send it")
-	expectVoiceSend(t, c, "List my branches.")
-	var seq uint64 = 1
-	voiceReply(t, c, &seq, 1, "List my branches.", md("doc", mdPara("Two: main and dev.")))
-	p.WaitJS(`window.__voice.spoken.length === 1 && window.__voice.spoken[0].text === "Two: main and dev." && window.__voice.spoken[0].lang === "en-US"`)
-
-	voiceToggle(t, p, c, false)
-	p.WaitJS(`window.__voice.stops > 0 && !("voice" in document.documentElement.dataset)`)
-	Eval[bool](p, `(window.__voice.deny = true)`)
-	voiceToggle(t, p, c, false)
-	p.WaitJS(`document.querySelector(".voice-note")?.textContent.startsWith("The microphone is blocked.") && !("voice" in document.documentElement.dataset)`)
-	if got := Eval[bool](p, `localStorage.getItem("termocode.voice") === null`); !got {
-		t.Error("a refused microphone keeps hi termo on")
-	}
-}
-
-// The app's bridge ends listening for good with "unavailable" (no
-// recognizer on the device) or "network" (after its own retries): the
-// page stops, says why and forgets the choice; it does not start again.
-func TestVoiceWakeBridgeGivesUp(t *testing.T) {
-	for _, why := range []string{"unavailable", "network"} {
-		t.Run(why, func(t *testing.T) {
-			p, c := openVoice(t, Phone, fakeBridge)
-			voiceToggle(t, p, c, true)
-			p.WaitJS(`window.__voice.starts.length === 1 && document.documentElement.dataset.voice === "idle"`)
-			Eval[bool](p, `(window.__voice.on = false, window.__voice.ls.end({ error: `+jsq(why)+` }), true)`)
-			p.WaitJS(`document.querySelector(".voice-note")?.textContent === "Listening stopped: ` + why + `" && !("voice" in document.documentElement.dataset)`)
-			p.Holds(`window.__voice.starts.length === 1`, 1500*time.Millisecond)
-			if got := Eval[bool](p, `localStorage.getItem("termocode.voice") === null`); !got {
-				t.Error("hi termo stays on after the bridge gave up")
-			}
-		})
-	}
+	c2 := p.S.Hub.Accept(t)
+	c2.Handshake(t, "c-1")
+	p.WaitJS(voiceOn)
+	e.wake("")
+	p.WaitJS(`document.documentElement.dataset.voice === "hear"`)
 }

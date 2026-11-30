@@ -22,10 +22,20 @@ func TestVoiceChunkStandsAlone(t *testing.T) {
 		}
 	}
 	js := readBuilt(t, "voice.js")
-	for _, want := range []string{"/assets/voice.css", "TermocodeSpeech", "webkitSpeechRecognition", "SpeechSynthesisUtterance", "Send?", "termocode.voice"} {
+	for _, want := range []string{"/assets/voice.css", "/assets/voicemic.js", "getUserMedia", "Send?", "termocode.voice"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("voice.js lacks %q", want)
 		}
+	}
+	// owner 2026-11-30: the laptop's engine hears, not the browser's or
+	// the phone's own speech input
+	for _, bad := range []string{"SpeechRecognition", "speechSynthesis", "TermocodeSpeech"} {
+		if strings.Contains(js, bad) {
+			t.Errorf("voice.js still uses %q", bad)
+		}
+	}
+	if mic := readBuilt(t, "voicemic.js"); !strings.Contains(mic, `registerProcessor("tc-mic"`) || strings.Contains(mic, "import") {
+		t.Error("voicemic.js is not the mic worklet alone")
 	}
 	if strings.Count(js, "import(") != 1 || !strings.Contains(js, `import("/assets/strings-fa.js")`) {
 		t.Error(`voice.js imports something besides the page's own strings-fa.js`)
@@ -36,7 +46,7 @@ func TestVoiceChunkStandsAlone(t *testing.T) {
 		}
 	}
 	for _, f := range append(pageNames(t), "workbench.js", "home.js", "radial.js", "index.html") {
-		if b := readBuilt(t, f); strings.Contains(b, "voice.js") || strings.Contains(b, "TermocodeSpeech") {
+		if b := readBuilt(t, f); strings.Contains(b, "voice.js") || strings.Contains(b, "voicemic.js") {
 			t.Errorf("%s names voice.js or carries its code", f)
 		}
 	}
