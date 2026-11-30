@@ -467,3 +467,124 @@ func TestVoiceWakeRemembered(t *testing.T) {
 	e.wake("")
 	p.WaitJS(`document.documentElement.dataset.voice === "hear"`)
 }
+
+// One run with the real engine (not on CI: S2T_BIN names the s2t
+// program, S2T_WAV the clip for the fake microphone, default the s2t
+// fixture "Hi termo, list my branches … yes"). The page streams the clip
+// in a loop; the laptop's s2t hears it; the spoken yes sends; the
+// answer is read by the real s2t speak and played. It logs the wake and
+// text latency from the end of "termo" / of the words in the clip.
+func TestVoiceRealEngine(t *testing.T) {
+	bin := os.Getenv("S2T_BIN")
+	if bin == "" {
+		t.Skip("S2T_BIN is not set (the real s2t on this laptop)")
+	}
+	wav := os.Getenv("S2T_WAV")
+	if wav == "" {
+		wav = filepath.Join(filepath.Dir(filepath.Dir(bin)), "..", "tests", "fixtures", "hi_termo_list_yes.wav")
+	}
+	// the clip's times (s2t fixture hi_termo_list_yes.align.json), after
+	// pad s of silence (the engine loads meanwhile); played once
+	const pad, wakeEnd, wordsEnd = 12.0, 1.46, 2.5
+	fakeMic(t, padWav(t, wav, pad)+"%noloop")
+	s := StartServer(t)
+	s.Hub.Voice = &webgw.VoiceStreams{Dir: t.TempDir(), Load: func() (voice.Settings, error) {
+		return voice.Settings{Listen: []string{bin, "listen", "--lang", "{lang}"}, Speak: []string{bin, "speak", "--lang", "{lang}"}}, nil
+	}}
+	p := NewPage(t, s, Phone)
+	c := p.Login("c-1")
+	c.Send(t, Snap("chat", 1, chatWith(false, userMsg(0, "hi"))))
+	p.WaitJS(chatView + `?.querySelector(".msg")`)
+	voiceToggle(t, p, c, true)
+	slow := func(js string) {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Minute)
+		for !Eval[bool](p, js) {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out: %s", js)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	slow(voiceOn)
+	slow(`/list my branches/i.test(` + voiceBox + `.value) && !!document.querySelector(".voice-ask")`)
+	shotTo(t, p, "voice-real-ask")
+	r := expectReqWithin(t, c, "chat.send", 2*time.Minute)
+	var a webproto.ChatSendArgs
+	_ = json.Unmarshal(r.Args, &a)
+	t.Logf("sent by the spoken yes: %q", a.Text)
+	c.Send(t, &webproto.Res{T: webproto.KindRes, ID: r.ID, Data: raw(map[string]any{"id": "c-1"})})
+	var seq uint64 = 1
+	sentAt := time.Now()
+	voiceReply(t, c, &seq, 1, a.Text, md("doc", mdPara("You have two branches, main and dev.")))
+	slow(`window.__voiceStats.played > 0`)
+	t.Logf("reply: first sound played %.0f ms after the answer came", float64(time.Since(sentAt).Milliseconds()))
+	shotTo(t, p, "voice-real-reply")
+	// latency: events on the page against the clip's timeline (the fake
+	// microphone plays it from when the page opened it)
+	st := Eval[map[string]any](p, `window.__voiceStats`)
+	t0 := st["t0"].(float64)
+	var ready, wakeAt, speechAt float64
+	for _, x := range st["ev"].([]any) {
+		e := x.([]any)
+		typ, at := e[0].(string), (e[1].(float64)-t0)/1000
+		switch {
+		case typ == "ready" && ready == 0:
+			ready = at
+		case typ == "wake" && wakeAt == 0:
+			wakeAt = at
+		case typ == "speech" && wakeAt != 0 && speechAt == 0:
+			speechAt = at
+		}
+	}
+	lat := func(at, mark float64) float64 { return (at - pad - mark) * 1000 }
+	t.Logf("real engine: ready %.1f s after the mic opened; wake %.0f ms after \"termo\" ended; words %.0f ms after they ended", ready, lat(wakeAt, wakeEnd), lat(speechAt, wordsEnd))
+	voiceToggle(t, p, c, false)
+}
+
+// padWav writes wav (16-bit PCM) with pad s of silence before it.
+func padWav(t *testing.T, wav string, pad float64) string {
+	t.Helper()
+	b, err := os.ReadFile(wav)
+	if err != nil || len(b) < 44 {
+		t.Fatalf("read %s: %v", wav, err)
+	}
+	rate := binary.LittleEndian.Uint32(b[24:])
+	ch := binary.LittleEndian.Uint16(b[22:])
+	i := 12
+	for i+8 <= len(b) && string(b[i:i+4]) != "data" {
+		i += 8 + int(binary.LittleEndian.Uint32(b[i+4:]))
+	}
+	if i+8 > len(b) {
+		t.Fatal("no data chunk")
+	}
+	data := b[i+8:]
+	sil := make([]byte, int(pad*float64(rate))*int(ch)*2)
+	out := append([]byte{}, b[:i]...)
+	out = append(out, "data"...)
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(sil)+len(data)))
+	out = append(append(out, sil...), data...)
+	binary.LittleEndian.PutUint32(out[4:], uint32(len(out)-8))
+	p := filepath.Join(t.TempDir(), "padded.wav")
+	if err := os.WriteFile(p, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// expectReqWithin is expectReq with a longer wait (the real engine).
+func expectReqWithin(t *testing.T, c *HubConn, op string, d time.Duration) *webproto.Req {
+	t.Helper()
+	deadline := time.After(d)
+	for {
+		select {
+		case m := <-c.in:
+			if r, ok := m.(*webproto.Req); ok && r.Op == op {
+				return r
+			}
+		case <-deadline:
+			t.Fatalf("no %s within %s", op, d)
+			return nil
+		}
+	}
+}
