@@ -22,6 +22,7 @@ import (
 
 	"github.com/amin-jalali/termocode/internal/crash"
 	"github.com/amin-jalali/termocode/internal/relay"
+	"github.com/amin-jalali/termocode/internal/voice"
 	"github.com/amin-jalali/termocode/internal/webdevices"
 	"github.com/amin-jalali/termocode/internal/webproto"
 )
@@ -73,6 +74,9 @@ type RunConfig struct {
 	// DevicesDir, when set, holds the paired devices (WEB-32) and turns
 	// on the pairing endpoints.
 	DevicesDir string
+	// VoiceDir is voice.json's folder: with it a device may use the
+	// laptop's "hi termo" engine (voice_stream.go). "": not here.
+	VoiceDir string
 	// RequireTOTP asks a paired device for a one-time code after its
 	// passkey (WEB-48); the UI checks it (web.totp_check).
 	RequireTOTP bool
@@ -303,7 +307,7 @@ func Run(ctx context.Context, cfg RunConfig) (webproto.CloseCode, error) {
 	}
 	ws := NewWS(WSConfig{Site: site, Tokens: tokens, Audit: audit, Dial: cfg.Dial, Now: now, Devices: devices, Control: control,
 		Push: push, WatchTokens: watchToks, MaxViewers: cfg.MaxViewers, PhoneWatch: cfg.PhoneWatch,
-		Home: cfg.Home, DialWS: cfg.DialWS, MaxHubs: cfg.MaxHubs})
+		Home: cfg.Home, DialWS: cfg.DialWS, MaxHubs: cfg.MaxHubs, Voice: voiceStreams(cfg.VoiceDir)})
 	wsRef.Store(ws)
 	mux := siteMux(site, auth, ws, cfg.Assets)
 	if pairing != nil {
@@ -658,4 +662,12 @@ func siteMux(site Site, auth, ws, assets http.Handler) *http.ServeMux {
 		mux.Handle("/", assets)
 	}
 	return mux
+}
+
+// voiceStreams is "hi termo" from a device with voice.json in dir.
+func voiceStreams(dir string) *VoiceStreams {
+	if dir == "" {
+		return nil
+	}
+	return &VoiceStreams{Dir: dir, Load: func() (voice.Settings, error) { return voice.Load(dir) }}
 }

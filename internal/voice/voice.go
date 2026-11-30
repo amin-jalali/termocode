@@ -69,6 +69,32 @@ type Settings struct {
 	// Speak reads the AI's reply to a spoken message aloud (speak.go):
 	// the words on stdin, or as {text}; {lang} is filled in.
 	Speak []string `json:"speak,omitempty"`
+	// ListenStream and SpeakStream are "hi termo" on a device (the web
+	// page, the phone app; stream.go): ListenStream reads raw 16 kHz mono
+	// s16le PCM on stdin and prints the events of Listen; SpeakStream
+	// writes raw 24 kHz mono s16le PCM on stdout. Empty: when Listen /
+	// Speak run s2t, the same with --input - / --player stdout.
+	ListenStream []string `json:"listen_stream,omitempty"`
+	SpeakStream  []string `json:"speak_stream,omitempty"`
+
+	// Dir is the folder voice.json was read from (Load): the laptop's
+	// listen program and a device's stream take turns by lock files
+	// there (lock.go). "": no turns.
+	Dir string `json:"-"`
+}
+
+// ConfigDir is termocode's config folder, where voice.json is
+// ($XDG_CONFIG_HOME/termocode, else ~/.config/termocode), as the UI
+// process reads it.
+func ConfigDir() (string, error) {
+	if v := os.Getenv("XDG_CONFIG_HOME"); v != "" {
+		return filepath.Join(v, "termocode"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "termocode"), nil
 }
 
 // Load reads dir/voice.json (comments allowed). A missing file is not an
@@ -85,6 +111,7 @@ func Load(dir string) (Settings, error) {
 	if err := json.Unmarshal(jsonc.Strip(b), &s); err != nil {
 		return Settings{}, fmt.Errorf("%s: %w", FileName, err)
 	}
+	s.Dir = dir
 	return s, nil
 }
 
@@ -166,6 +193,11 @@ func DefaultBody() string {
   //   "speak": ["/path/to/s2t/.venv/bin/s2t", "speak", "--lang", "{lang}"],
   //   "speak": ["spd-say", "--wait", "{text}"],
   "speak": []
+  // "hi termo" on the web page or the phone app uses the same engine:
+  // the phone sends its microphone here. With s2t above nothing more is
+  // needed (s2t listen --input -, s2t speak --player stdout). Another
+  // program can be named: "listen_stream" reads raw 16 kHz mono 16-bit
+  // sound on stdin; "speak_stream" writes raw 24 kHz mono 16-bit sound.
 }
 `
 }
