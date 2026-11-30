@@ -87,9 +87,18 @@ type VoiceStreams struct {
 	MicWait time.Duration
 }
 
-// voiceConn is one connection's stream. The reader goroutine starts and
-// stops it; the stream's goroutines clear it.
-type voiceConn struct {
+// VoiceSession is one connection's "hi termo" stream. The connection's
+// reader goroutine gives it every binary frame (Frame); the stream's
+// goroutines answer through send. The gateway's wsConn has one; a test
+// server can use it alone.
+type VoiceSession struct {
+	cfg  *VoiceStreams
+	ctx  context.Context
+	may  bool
+	send func([]byte)
+	now  func() time.Time
+	log  func(ok bool, why string)
+
 	mu     sync.Mutex
 	run    *voiceRun
 	spk    *voice.SpeakStream
@@ -121,42 +130,81 @@ type voiceEv struct {
 	Code    string `json:"code,omitempty"`
 }
 
+// NewVoiceSession is the stream of one connection that ends with ctx.
+// may: the session may send chat (else start is refused). send writes
+// one binary frame to the device (it must time out on a device that
+// does not read); log hears starts (nil: none); now is the clock of the
+// rate limits (nil: time.Now).
+func NewVoiceSession(ctx context.Context, cfg *VoiceStreams, may bool, send func([]byte), now func() time.Time, log func(ok bool, why string)) *VoiceSession {
+	if now == nil {
+		now = time.Now
+	}
+	if log == nil {
+		log = func(bool, string) {}
+	}
+	return &VoiceSession{cfg: cfg, ctx: ctx, may: may, send: send, now: now, log: log}
+}
+
 // voiceFrame handles one binary frame on the reader goroutine; false:
 // the connection was closed.
 func (c *wsConn) voiceFrame(b []byte) bool {
-	if c.s.cfg.Voice == nil || len(b) == 0 {
+	if c.s.cfg.Voice == nil {
 		c.protoError("binary", webproto.CloseUnsupportedData)
 		return false
 	}
-	v := &c.voice
+	if c.voice == nil {
+		c.voice = NewVoiceSession(c.ctx, c.s.cfg.Voice, webproto.Allowed(hubRole(c.sess.Role), webproto.OpChatSend),
+			c.voiceWrite, c.s.cfg.Now, func(ok bool, why string) {
+				_ = c.s.cfg.Audit.Log(Event{Kind: EvOp, Conn: c.id, Device: c.sess.Device, Op: "voice.stream", OK: &ok, Why: why})
+			})
+	}
+	if why, code := c.voice.Frame(b); why != "" {
+		c.protoError(why, code)
+		return false
+	}
+	return true
+}
+
+// voiceWrite writes one binary frame to the browser; one that does not
+// read in time is too slow (4008).
+func (c *wsConn) voiceWrite(b []byte) {
+	wctx, cancel := context.WithTimeout(c.ctx, c.s.cfg.WriteWait)
+	defer cancel()
+	if err := c.ws.Write(wctx, websocket.MessageBinary, b); err != nil && c.ctx.Err() == nil {
+		c.close(webproto.CloseSlowClient)
+	}
+}
+
+// Frame handles one binary frame; why is "" when it was fine, else the
+// link must close with code.
+func (v *VoiceSession) Frame(b []byte) (why string, code webproto.CloseCode) {
+	if len(b) == 0 {
+		return "binary", webproto.CloseUnsupportedData
+	}
 	switch b[0] {
 	case voiceAudio:
 		pcm := b[1:]
 		if len(pcm) == 0 || len(pcm) > voiceMaxAudio || len(pcm)%2 != 0 {
-			c.protoError("voice_frame", webproto.ClosePolicy)
-			return false
+			return "voice_frame", webproto.ClosePolicy
 		}
-		c.voicePCM(v, pcm, len(pcm))
+		v.pcm(pcm, len(pcm))
 	case voiceGap:
 		if len(b) != 3 {
-			c.protoError("voice_frame", webproto.ClosePolicy)
-			return false
+			return "voice_frame", webproto.ClosePolicy
 		}
 		ms := int(binary.LittleEndian.Uint16(b[1:]))
 		if ms == 0 || ms > voiceMaxGap {
-			c.protoError("voice_frame", webproto.ClosePolicy)
-			return false
+			return "voice_frame", webproto.ClosePolicy
 		}
-		c.voicePCM(v, nil, ms*voice.StreamRate/1000*2)
+		v.pcm(nil, ms*voice.StreamRate/1000*2)
 	case voiceCtl:
 		var m voiceCtlMsg
 		if len(b) > voiceMaxCtl+1 || json.Unmarshal(b[1:], &m) != nil {
-			c.protoError("voice_ctl", webproto.ClosePolicy)
-			return false
+			return "voice_ctl", webproto.ClosePolicy
 		}
 		switch m.Op {
 		case "start":
-			c.voiceStart(v, m.Lang)
+			v.start(m.Lang)
 		case "stop":
 			v.mu.Lock()
 			r := v.run
@@ -165,30 +213,28 @@ func (c *wsConn) voiceFrame(b []byte) bool {
 				r.cancel()
 			}
 		case "speak":
-			c.voiceSpeak(v, m.Text, m.Lang)
+			v.speak(m.Text, m.Lang)
 		case "hush":
 			v.hush()
 		default:
-			c.protoError("voice_ctl", webproto.ClosePolicy)
-			return false
+			return "voice_ctl", webproto.ClosePolicy
 		}
 	default:
-		c.protoError("binary", webproto.CloseUnsupportedData)
-		return false
+		return "binary", webproto.CloseUnsupportedData
 	}
-	return true
+	return "", 0
 }
 
 // voicePCM queues n bytes of sound (pcm, or silence when pcm is nil).
 // Sound before the program is ready, or over the rate, is dropped.
-func (c *wsConn) voicePCM(v *voiceConn, pcm []byte, n int) {
+func (v *VoiceSession) pcm(pcm []byte, n int) {
 	v.mu.Lock()
 	r := v.run
 	if v.bytes == nil {
 		v.bytes = NewBucket(voiceBytesPerSec, voiceBytesBurst)
 		v.frames = NewBucket(voiceFramesPerSec, voiceFramesBurst)
 	}
-	now := c.s.cfg.Now()
+	now := v.now()
 	ok := v.frames.Allow(now) && v.bytes.AllowN(now, n)
 	warn := !ok && now.Sub(v.warned) > 5*time.Second
 	if warn {
@@ -196,7 +242,7 @@ func (c *wsConn) voicePCM(v *voiceConn, pcm []byte, n int) {
 	}
 	v.mu.Unlock()
 	if warn {
-		c.voiceSend(voiceEv{Type: "error", Code: "too_fast", Message: "Too much sound at once: some was dropped."})
+		v.voiceSend(voiceEv{Type: "error", Code: "too_fast", Message: "Too much sound at once: some was dropped."})
 	}
 	if r == nil || !r.ready.Load() || !ok {
 		return
@@ -210,9 +256,9 @@ func (c *wsConn) voicePCM(v *voiceConn, pcm []byte, n int) {
 }
 
 // voiceStart starts this connection's stream.
-func (c *wsConn) voiceStart(v *voiceConn, lang string) {
-	if !webproto.Allowed(hubRole(c.sess.Role), webproto.OpChatSend) {
-		c.voiceSend(voiceEv{Type: "error", Code: "not_allowed", Message: "This device may not use hi termo."})
+func (v *VoiceSession) start(lang string) {
+	if !v.may {
+		v.voiceSend(voiceEv{Type: "error", Code: "not_allowed", Message: "This device may not use hi termo."})
 		return
 	}
 	v.mu.Lock()
@@ -220,36 +266,34 @@ func (c *wsConn) voiceStart(v *voiceConn, lang string) {
 	v.mu.Unlock()
 	if r != nil {
 		if r.ready.Load() {
-			c.voiceSend(voiceEv{Type: voice.EventReady})
+			v.voiceSend(voiceEv{Type: voice.EventReady})
 		}
 		return
 	}
-	cfg := c.s.cfg.Voice
+	cfg := v.cfg
 	set, err := cfg.Load()
 	if err != nil {
-		c.voiceSend(voiceEv{Type: "error", Code: "not_set_up", Message: voice.FileName + ": " + voice.Clean(err.Error())})
+		v.voiceSend(voiceEv{Type: "error", Code: "not_set_up", Message: voice.FileName + ": " + voice.Clean(err.Error())})
 		return
 	}
 	if set.StreamListenArgv(lang) == nil {
-		c.voiceSend(voiceEv{Type: "error", Code: "not_set_up", Message: `hi termo on this device needs s2t on the laptop: set "listen" in ` + voice.FileName + "."})
+		v.voiceSend(voiceEv{Type: "error", Code: "not_set_up", Message: `hi termo on this device needs s2t on the laptop: set "listen" in ` + voice.FileName + "."})
 		return
 	}
 	lock, ok := voice.TryRemoteLock(cfg.Dir)
 	if !ok {
-		f := false
-		_ = c.s.cfg.Audit.Log(Event{Kind: EvOp, Conn: c.id, Device: c.sess.Device, Op: "voice.stream", OK: &f, Why: "busy"})
-		c.voiceSend(voiceEv{Type: "busy", Code: "busy", Message: "hi termo is in use on another device."})
+		v.log(false, "busy")
+		v.voiceSend(voiceEv{Type: "busy", Code: "busy", Message: "hi termo is in use on another device."})
 		return
 	}
-	t := true
-	_ = c.s.cfg.Audit.Log(Event{Kind: EvOp, Conn: c.id, Device: c.sess.Device, Op: "voice.stream", OK: &t})
-	ctx, cancel := context.WithCancel(c.ctx)
+	v.log(true, "")
+	ctx, cancel := context.WithCancel(v.ctx)
 	r = &voiceRun{cancel: cancel, q: make(chan []byte, voiceQueue), set: set, lang: lang}
 	v.mu.Lock()
 	v.run = r
 	v.mu.Unlock()
-	c.voiceSend(voiceEv{Type: "starting"})
-	crash.GoWith("web gateway: voice stream", func() { c.voiceRun(v, r, ctx, lock) }, func() {
+	v.voiceSend(voiceEv{Type: "starting"})
+	crash.GoWith("web gateway: voice stream", func() { v.loop(r, ctx, lock) }, func() {
 		cancel()
 		lock.Release()
 	})
@@ -257,7 +301,7 @@ func (c *wsConn) voiceStart(v *voiceConn, lang string) {
 
 // voiceRun runs the stream until it ends, then frees its turn and says
 // "ended".
-func (c *wsConn) voiceRun(v *voiceConn, r *voiceRun, ctx context.Context, lock *voice.EngineLock) {
+func (v *VoiceSession) loop(r *voiceRun, ctx context.Context, lock *voice.EngineLock) {
 	var why string
 	defer func() {
 		r.cancel()
@@ -268,14 +312,14 @@ func (c *wsConn) voiceRun(v *voiceConn, r *voiceRun, ctx context.Context, lock *
 		v.mu.Unlock()
 		v.hush()
 		lock.Release()
-		c.voiceSend(voiceEv{Type: "ended", Message: why})
+		v.voiceSend(voiceEv{Type: "ended", Message: why})
 	}()
-	wait := c.s.cfg.Voice.MicWait
+	wait := v.cfg.MicWait
 	if wait <= 0 {
 		wait = DefaultVoiceMicWait
 	}
 	wctx, wcancel := context.WithTimeout(ctx, wait)
-	voice.WaitMicFree(wctx, c.s.cfg.Voice.Dir) // late: go on (the GPU may be short for a moment)
+	voice.WaitMicFree(wctx, v.cfg.Dir) // late: go on (the GPU may be short for a moment)
 	wcancel()
 	if ctx.Err() != nil {
 		return
@@ -304,12 +348,12 @@ func (c *wsConn) voiceRun(v *voiceConn, r *voiceRun, ctx context.Context, lock *
 			r.ready.Store(true)
 		case voice.EventWake, voice.EventPartial:
 			if v.hush() { // the user talks over the reading
-				c.voiceSend(voiceEv{Type: voice.EventInterrupt})
+				v.voiceSend(voiceEv{Type: voice.EventInterrupt})
 			}
 		case voice.EventInterrupt:
 			v.hush()
 		}
-		c.voiceSend(voiceEv{Type: ev.Type, Text: ev.Text, Message: ev.Message})
+		v.voiceSend(voiceEv{Type: ev.Type, Text: ev.Text, Message: ev.Message})
 	}
 	if err := st.Err(); err != nil && ctx.Err() == nil {
 		why = voice.Clean(err.Error())
@@ -317,20 +361,20 @@ func (c *wsConn) voiceRun(v *voiceConn, r *voiceRun, ctx context.Context, lock *
 }
 
 // voiceSpeak reads text aloud to this device (it needs its stream).
-func (c *wsConn) voiceSpeak(v *voiceConn, text, lang string) {
+func (v *VoiceSession) speak(text, lang string) {
 	v.mu.Lock()
 	r := v.run
 	if v.speaks == nil {
 		v.speaks = NewBucket(0.5, 3)
 	}
-	ok := v.speaks.Allow(c.s.cfg.Now())
+	ok := v.speaks.Allow(v.now())
 	v.mu.Unlock()
 	if r == nil {
-		c.voiceSend(voiceEv{Type: "error", Code: "no_stream", Message: "Turn on hi termo first."})
+		v.voiceSend(voiceEv{Type: "error", Code: "no_stream", Message: "Turn on hi termo first."})
 		return
 	}
 	if !ok {
-		c.voiceSend(voiceEv{Type: "error", Code: "too_fast", Message: "Too many readings at once."})
+		v.voiceSend(voiceEv{Type: "error", Code: "too_fast", Message: "Too many readings at once."})
 		return
 	}
 	text = strings.TrimSpace(text)
@@ -344,9 +388,9 @@ func (c *wsConn) voiceSpeak(v *voiceConn, text, lang string) {
 		lang = r.lang
 	}
 	v.hush()
-	sp, err := voice.StreamSpeak(c.ctx, r.set, text, lang)
+	sp, err := voice.StreamSpeak(v.ctx, r.set, text, lang)
 	if err != nil {
-		c.voiceSend(voiceEv{Type: "error", Code: "speak", Message: voice.Clean(err.Error())})
+		v.voiceSend(voiceEv{Type: "error", Code: "speak", Message: voice.Clean(err.Error())})
 		return
 	}
 	v.mu.Lock()
@@ -354,7 +398,7 @@ func (c *wsConn) voiceSpeak(v *voiceConn, text, lang string) {
 	v.mu.Unlock()
 	crash.Go("web gateway: voice reading", func() {
 		for b := range sp.Audio() {
-			c.voiceSendBytes(voiceSound, b)
+			v.sendBytes(voiceSound, b)
 		}
 		v.mu.Lock()
 		mine := v.spk == sp
@@ -366,15 +410,15 @@ func (c *wsConn) voiceSpeak(v *voiceConn, text, lang string) {
 			return // stopped: a wake, a hush, a new reading
 		}
 		if err := sp.Err(); err != nil {
-			c.voiceSend(voiceEv{Type: "error", Code: "speak", Message: voice.Clean(err.Error())})
+			v.voiceSend(voiceEv{Type: "error", Code: "speak", Message: voice.Clean(err.Error())})
 			return
 		}
-		c.voiceSend(voiceEv{Type: "spoken"})
+		v.voiceSend(voiceEv{Type: "spoken"})
 	})
 }
 
 // hush stops the reading; true if one ran.
-func (v *voiceConn) hush() bool {
+func (v *VoiceSession) hush() bool {
 	v.mu.Lock()
 	sp := v.spk
 	v.spk = nil
@@ -386,23 +430,18 @@ func (v *voiceConn) hush() bool {
 	return true
 }
 
-func (c *wsConn) voiceSend(ev voiceEv) {
+func (v *VoiceSession) voiceSend(ev voiceEv) {
 	b, err := json.Marshal(ev)
 	if err != nil {
 		return
 	}
-	c.voiceSendBytes(voiceEvent, b)
+	v.sendBytes(voiceEvent, b)
 }
 
-// voiceSendBytes writes one binary frame to the device; a device that
-// does not read in time is too slow (4008).
-func (c *wsConn) voiceSendBytes(kind byte, p []byte) {
+// sendBytes writes one binary frame of kind to the device.
+func (v *VoiceSession) sendBytes(kind byte, p []byte) {
 	b := make([]byte, 1+len(p))
 	b[0] = kind
 	copy(b[1:], p)
-	wctx, cancel := context.WithTimeout(c.ctx, c.s.cfg.WriteWait)
-	defer cancel()
-	if err := c.ws.Write(wctx, websocket.MessageBinary, b); err != nil && c.ctx.Err() == nil {
-		c.close(webproto.CloseSlowClient)
-	}
+	v.send(b)
 }

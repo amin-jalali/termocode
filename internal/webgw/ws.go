@@ -445,7 +445,7 @@ type wsConn struct {
 	sideMu    sync.Mutex          // guards sides
 	sides     map[string]*sideHub // MOB-50: the other workspaces' hubs, by key
 
-	voice voiceConn // "hi termo" from this device (voice_stream.go)
+	voice *VoiceSession // "hi termo" from this device (voice_stream.go); reader only
 }
 
 // serve runs one connection until it ends.
