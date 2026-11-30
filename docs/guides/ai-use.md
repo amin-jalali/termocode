@@ -497,10 +497,12 @@ own cards.
   ```
 
   `"wake"` with empty text means only "hi termo" was heard: the next
-  speech (within 12 seconds) is the message. A `"speech"` is only used
+  speech (within 35 seconds) is the message. A program can send the
+  wake at once, while you still speak, and the words as `"speech"` when
+  you stop: the mark then shows at once. Other `"speech"` is only used
   as the answer to **Send?**.
-- Example with the offline `s2t` tool (whisper models on this computer;
-  no sound is saved):
+- Example with the offline `s2t` tool (a "hi termo" wake word model,
+  Silero VAD and whisper on this computer; no sound is saved):
 
   ```json
   {
@@ -526,7 +528,8 @@ own cards.
   }
   ```
 
-  `s2t speak` uses Piper voices on this computer (English and Persian).
+  `s2t speak` uses voices on this computer: Kokoro for English, Piper
+  for Persian. It starts with the first sentence while it makes the next.
   `["spd-say", "--wait", "{text}"]` works too. No sound file is kept.
 
 ### Files in and out of the chat

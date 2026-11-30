@@ -25,8 +25,10 @@ const (
 	aiWakePaletteID                      = "ai-voice-wake"
 	confirmKindAIWakeAsk confirmKindEnum = 4851 // Send? (spoken yes / Enter)
 	// aiWakeCommandWait is how long after a bare "hi termo" the next
-	// speech is taken as the words.
-	aiWakeCommandWait = 12 * time.Second
+	// speech is taken as the words. The listen program sends the wake at
+	// once and the words when the speech ends: it waits up to 10 s for
+	// them to start and takes up to 20 s of them.
+	aiWakeCommandWait = 35 * time.Second
 )
 
 // aiWakeListener is a running listen program (*voice.Listener).
