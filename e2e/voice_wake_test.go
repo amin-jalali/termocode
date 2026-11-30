@@ -54,6 +54,10 @@ func fifoListen(t *testing.T) (argv []string, say func(evs ...string)) {
 	return []string{"sh", "-c", `while :; do cat "$0"; done`, fifo}, say
 }
 
+// sendCard is a line only the Send? card shows (the home screen's hint
+// "✦ Send?" matched a bare "Send?" before any card was there).
+const sendCard = `Say "yes" or press Enter`
+
 func readSaid(p string) string {
 	b, _ := os.ReadFile(p)
 	return string(b)
@@ -66,7 +70,7 @@ func TestVoiceWakeSendsOnlyAfterYes(t *testing.T) {
 	tm := startWindow(t, home, NewRepo(t), rm.env())
 	tm.WaitText("hi termo", bootTimeout)
 	say(`{"type":"ready"}`, `{"type":"wake","text":"list my branches"}`)
-	tm.WaitText("Send?", uiTimeout)
+	tm.WaitText(sendCard, uiTimeout)
 	if !tm.Has("list my branches") {
 		t.Fatalf("the words are not shown:\n%s", tm.Screen())
 	}
@@ -77,7 +81,7 @@ func TestVoiceWakeSendsOnlyAfterYes(t *testing.T) {
 
 	// "no": not sent, the card goes, the words stay
 	say(`{"type":"speech","text":"No."}`)
-	tm.WaitGone("Send?", uiTimeout)
+	tm.WaitGone(sendCard, uiTimeout)
 	time.Sleep(time.Second)
 	if tm.Has("reply-") {
 		t.Fatalf("sent after no:\n%s", tm.Screen())
@@ -93,7 +97,7 @@ func TestVoiceWakeSendsOnlyAfterYes(t *testing.T) {
 	say(`{"type":"wake","text":""}`)
 	tm.WaitText("Listening", uiTimeout)
 	say(`{"type":"speech","text":"show the diff"}`)
-	tm.WaitText("Send?", uiTimeout)
+	tm.WaitText(sendCard, uiTimeout)
 	say(`{"type":"speech","text":"بله"}`)
 	tm.WaitText("reply-list my branches show the diff", 20*time.Second)
 	waitUntil(t, "the reply read aloud", 15*time.Second, func() bool {
@@ -105,7 +109,7 @@ func TestVoiceWakeSendsOnlyAfterYes(t *testing.T) {
 
 	// Enter on the card sends too
 	say(`{"type":"wake","text":"run the tests"}`)
-	tm.WaitText("Send?", uiTimeout)
+	tm.WaitText(sendCard, uiTimeout)
 	tm.settle()
 	tm.Send(KeyEnter)
 	tm.WaitText("reply-run the tests", 20*time.Second)
@@ -153,7 +157,7 @@ func TestVoiceWakeS2T(t *testing.T) {
 	})
 	t.Run("words, no yes", func(t *testing.T) {
 		tm, _ := run("hi_termo_list_my_branches.wav")
-		tm.WaitText("Send?", 3*time.Minute)
+		tm.WaitText(sendCard, 3*time.Minute)
 		tm.WaitText("Voice wake stopped", 2*time.Minute) // the file ended
 		if tm.Has("reply-") {
 			t.Fatalf("sent without a yes:\n%s", tm.Screen())
@@ -162,7 +166,7 @@ func TestVoiceWakeS2T(t *testing.T) {
 	t.Run("noise", func(t *testing.T) {
 		tm, _ := run("noise.wav")
 		tm.WaitText("Voice wake stopped", 3*time.Minute)
-		if tm.Has("Send?") || tm.Has("reply-") {
+		if tm.Has(sendCard) || tm.Has("reply-") {
 			t.Fatalf("noise did something:\n%s", tm.Screen())
 		}
 	})
