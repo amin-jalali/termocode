@@ -395,9 +395,12 @@ func (s *SQLiteSession) restartProcess(p *sqliteProcess, cancelled bool) error {
 	return s.start(path, readonly)
 }
 
+// isSQLiteError reports whether line is an error the sqlite3 shell printed.
+// sqlite3 3.53+ prints a step error as "Error near line N: ..." (its result
+// formatter drops the "stepping, " tag that made it "Runtime error").
 func isSQLiteError(line string) bool {
 	line = strings.TrimSpace(line)
-	return strings.HasPrefix(line, "Error:") || strings.HasPrefix(line, "Parse error") || strings.HasPrefix(line, "Runtime error")
+	return strings.HasPrefix(line, "Error:") || strings.HasPrefix(line, "Error near line ") || strings.HasPrefix(line, "Parse error") || strings.HasPrefix(line, "Runtime error")
 }
 
 var sqliteLineNumber = lazyre.New(`(?i)\s+near line [0-9]+`)
