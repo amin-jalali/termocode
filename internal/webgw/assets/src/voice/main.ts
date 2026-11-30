@@ -1,26 +1,27 @@
-// "hi termo" (voice.js, owner 2026-11-29): the voice wake on the page.
-// Off by default; on, and only while the page is open, the browser's
-// continuous speech input (or the termocode app's TermocodeSpeech bridge,
-// which comes first where it is) listens for "hi termo". The words after
-// it (or, after a bare "hi termo", the next words within 12 s) join the
-// open chat's box, as dictation's do, and a bubble over the box asks
-// "Send?". Only a yes sends: a spoken yes, Enter or the bubble's Send; a
-// no, Esc or Cancel keeps the words in the box. The AI's answer to a
-// message sent so is said aloud too; a new "hi termo" or turning it off
-// stops the voice. The ✦ button (and the strip's ✦ on a desktop) shows
-// the mark while it listens.
+// "hi termo" (voice.js, owner 2026-11-29/30): the voice wake on the
+// page with the laptop's own engine. Off by default; on, and only while
+// the page is open and shown, the page sends its microphone to the
+// laptop over its socket (laptop.ts); the laptop's s2t hears "hi
+// termo" and the words. The words (shown live while the laptop sends
+// partial words) join the open chat's box, as dictation's do, and a
+// bubble over the box asks "Send?". Only a yes sends: a spoken yes,
+// Enter or the bubble's Send; a no, Esc or Cancel keeps the words in the
+// box. The AI's answer to a message sent so is read aloud by the
+// laptop's voice, played here; a new "hi termo" or turning it off stops
+// it. The ✦ button (and the strip's ✦ on a desktop) shows the mark.
 //
-// Built alone (cmd/webbuild voiceChunk); voice/boot.ts loads it. It
-// imports no value of the page: it types into the chat box and presses
-// its Send the way the user does (the box's own input and click
-// handlers keep the draft, the queue and the errors), reads the answer
-// from the chat on screen, and gets its Persian words from the page's
-// strings-fa.js. So the page's first files and their budgets stay as
-// they are.
+// Built alone (cmd/webbuild voiceChunk); voice/boot.ts loads it and
+// gives it the page's socket. It imports no value of the page: it types
+// into the chat box and presses its Send the way the user does (the
+// box's own input and click handlers keep the draft, the queue and the
+// errors), reads the answer from the chat on screen, and gets its
+// Persian words from the page's strings-fa.js. So the page's first
+// files and their budgets stay as they are.
 import "./voice.css";
 import { joinWords } from "../lib/words";
 import { VS, type VoiceKey } from "./strings";
-import { HEAR_MS, ON_KEY, langOf, speakText, wake, yesNo } from "./wake";
+import { laptop, stats, type Ev, type Laptop } from "./laptop";
+import { HEAR_MS, ON_KEY, langOf, speakText, yesNo } from "./wake";
 
 // ── the words ─────────────────────────────────────────────────────────
 
@@ -55,121 +56,6 @@ async function prep(): Promise<void> {
 function tx(k: VoiceKey, why?: string): string {
   const s = (persian() && fa?.[k]) || VS[k];
   return why === undefined ? s : s.replace("{why}", why);
-}
-
-// ── the ear: the app's bridge or the browser's speech input ──────────
-
-/** Ear is what listens and speaks. */
-export interface Ear {
-  /** listen is continuous: each final transcript is one text; end comes
-   * once when it stops by itself (err says why; fatal: do not start again). */
-  listen(lang: string, text: (t: string) => void, end: (err?: string, fatal?: boolean) => void): void;
-  stop(): void;
-  say(text: string, lang: string): Promise<void>;
-  hush(): void;
-}
-
-/** SpeechBridge is the termocode app's speech (Android's page has no
- * speech input nor voice): window.Capacitor.Plugins.TermocodeSpeech. */
-export interface SpeechBridge {
-  start(o: { lang: string }): Promise<void>;
-  stop(): Promise<void>;
-  speak(o: { text: string; lang: string }): Promise<void>;
-  stopSpeaking(): Promise<void>;
-  addListener(ev: "result" | "end", cb: (r: { text?: string; error?: string }) => void): unknown;
-}
-
-interface Rec {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  start(): void;
-  abort(): void;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-}
-
-const why = (e: unknown): string => (e && typeof (e as { message?: unknown }).message === "string" ? (e as { message: string }).message : String(e));
-
-function bridgeEar(b: SpeechBridge): Ear {
-  let onText = (_: string): void => undefined;
-  let onEnd = (_?: string, __?: boolean): void => undefined;
-  b.addListener("result", (r) => r.text && onText(r.text));
-  // The app retries by itself: its "network" end is after its retries.
-  b.addListener("end", (r) => onEnd(r.error, r.error === "network"));
-  return {
-    listen(lang, text, end) {
-      onText = text;
-      onEnd = end;
-      b.start({ lang }).catch((e: unknown) => end(why(e)));
-    },
-    stop() {
-      onEnd = () => undefined;
-      b.stop().catch(() => undefined);
-    },
-    say: (text, lang) => b.speak({ text, lang }).catch(() => undefined),
-    hush: () => void b.stopSpeaking().catch(() => undefined),
-  };
-}
-
-function webEar(C: new () => Rec): Ear {
-  let r: Rec | null = null;
-  const synth = (): SpeechSynthesis | null => (typeof speechSynthesis === "undefined" ? null : speechSynthesis);
-  return {
-    listen(lang, text, end) {
-      const x = new C();
-      let err: string | undefined;
-      r = x;
-      x.lang = lang;
-      x.continuous = true;
-      x.interimResults = false;
-      x.onresult = (e) => {
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const res = e.results[i];
-          if (res.isFinal && res.length > 0) text(res[0].transcript);
-        }
-      };
-      x.onerror = (e) => void (err = e.error);
-      x.onend = () => {
-        if (r !== x) return;
-        r = null;
-        end(err);
-      };
-      try {
-        x.start();
-      } catch (e) {
-        r = null;
-        end(why(e));
-      }
-    },
-    stop() {
-      const x = r;
-      r = null;
-      x?.abort();
-    },
-    say(text, lang) {
-      const s = synth();
-      if (!s || typeof SpeechSynthesisUtterance === "undefined") return Promise.resolve();
-      return new Promise((ok) => {
-        s.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = lang;
-        u.onend = u.onerror = () => ok();
-        s.speak(u);
-      });
-    },
-    hush: () => synth()?.cancel(),
-  };
-}
-
-/** pickEar prefers the app's bridge, then the browser's speech input. */
-function pickEar(): Ear | null {
-  const w = window as unknown as { Capacitor?: { Plugins?: { TermocodeSpeech?: SpeechBridge } }; SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
-  const b = w.Capacitor?.Plugins?.TermocodeSpeech;
-  if (b && typeof b.start === "function" && typeof b.addListener === "function") return bridgeEar(b);
-  const C = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-  return C ? webEar(C) : null;
 }
 
 // ── the chat on screen ───────────────────────────────────────────────
@@ -280,23 +166,25 @@ function askSend(): void {
 
 // ── the state ──────────────────────────────────────────────────────
 
-let ear: Ear | null = null;
+let lap: Laptop | null = null;
+let sock: () => WebSocket | null = () => null;
 let on = false;
 let phase: "idle" | "hear" | "ask" = "idle";
-/** hearing: the ear runs now; next: when to start it again (0: now). */
+/** hearing: the stream runs (or starts) now; next: when to start it
+ * again; ready: the laptop listens. */
 let hearing = false;
+let ready = false;
 let next = 0;
-let backoff = 250;
-let started = 0;
+let backoff = 500;
 let hearT = 0;
 let tick = 0;
 /** reply: a message went by voice; its answer comes after index after. */
 let reply: { after: number; at: number } | null = null;
+/** live: the box's words before the partial words shown in it. */
+let live: { box: HTMLTextAreaElement; base: string } | null = null;
 
-const DENIED = new Set(["not-allowed", "service-not-allowed", "denied", "audio-capture"]);
-/** UNABLE: no speech input on this device (the app's bridge). */
-const UNABLE = new Set(["unavailable"]);
-const QUIET = new Set(["", "no-speech", "aborted"]);
+/** FATAL: the laptop cannot do it; hi termo turns off. */
+const FATAL = new Set(["not_allowed", "not_set_up", "busy", "denied", "nomic"]);
 
 function save(v: boolean): void {
   try {
@@ -311,7 +199,7 @@ function save(v: boolean): void {
  * ✦ button) and in the button's name. */
 function mark(): void {
   const h = document.documentElement;
-  if (on) h.dataset.voice = phase;
+  if (on) h.dataset.voice = ready ? phase : "wait";
   else delete h.dataset.voice;
   for (const b of document.querySelectorAll<HTMLElement>(".rm-fab, .strip-item.ai")) {
     const attr = b.classList.contains("rm-fab") ? "aria-label" : "title";
@@ -332,70 +220,108 @@ function setPhase(p: typeof phase): void {
   mark();
 }
 
-function recLang(): string {
-  return persian() ? "fa-IR" : navigator.language || "en-US";
+function lang(): string {
+  return persian() || (navigator.language || "").startsWith("fa") ? "fa" : "en";
 }
 
 function listen(): void {
-  if (!ear || !on || hearing || document.hidden || Date.now() < next) return;
+  if (!lap || !on || hearing || document.hidden || Date.now() < next) return;
+  const s = sock();
+  if (!s || s.readyState !== 1) return; // the link is down: after it is up
   // The chat box's own microphone has the speech input now.
   if (document.querySelector(".composer .mic .is-pressed")) return;
   hearing = true;
-  started = Date.now();
-  ear.listen(recLang(), heard, ended);
+  void lap.start(lang());
 }
 
-function ended(err?: string, fatal = false): void {
-  hearing = false;
+/** ended: the stream stopped (why: an error code, "" for a plain end). */
+function ended(why: string, msg = ""): void {
+  hearing = ready = false;
+  mark();
   if (!on) return;
-  const e = err ?? "";
-  if (DENIED.has(e) || UNABLE.has(e) || fatal) {
+  if (FATAL.has(why)) {
     turnOff();
-    note(DENIED.has(e) ? tx("voice.denied") : tx("voice.stopped", e));
+    const k = why === "busy" ? "voice.busy" : why === "denied" ? "voice.denied" : why === "nomic" ? "voice.unsupported" : "";
+    note(k ? tx(k) : tx("voice.stopped", msg || why));
     return;
   }
-  if (!QUIET.has(e)) note(tx("voice.stopped", e));
-  // A start that ends at once waits longer each time (up to 8 s).
-  backoff = Date.now() - started < 1500 ? Math.min(backoff * 2, 8000) : 250;
-  next = Date.now() + backoff;
+  if (why !== "socket" && why !== "idle") note(tx("voice.stopped", msg || why));
+  backoff = Math.min(backoff * 2, 8000);
+  next = Date.now() + (why === "socket" || why === "idle" ? 0 : backoff);
 }
 
-function heard(text: string): void {
+/** event is one event of the laptop. */
+function event(e: Ev): void {
   if (!on) return;
-  backoff = 250;
-  const w = wake(text);
-  if (w) {
-    ear?.hush();
-    reply = null;
-    clearTimeout(hearT);
-    if (phase === "ask") hide();
-    if (w.rest) return void put(w.rest);
-    setPhase("hear");
-    note(tx("voice.hear"));
-    hearT = window.setTimeout(() => {
-      if (phase !== "hear") return;
-      setPhase("idle");
-      hide();
-    }, HEAR_MS);
-    return;
+  const t = (e.text ?? "").trim();
+  switch (e.type) {
+    case "ready":
+      ready = true;
+      backoff = 500;
+      mark();
+      return;
+    case "busy":
+    case "error":
+      if (e.code === "too_fast" || e.code === "speak") return;
+      lap?.stop();
+      return ended(e.code ?? "error", e.message);
+    case "ended":
+      return ended(e.code ?? "", e.message);
+    case "wake":
+      reply = null;
+      clearTimeout(hearT);
+      if (phase === "ask") return; // answer the card first
+      if (t) return void put(t);
+      setPhase("hear");
+      note(tx("voice.hear"));
+      hearT = window.setTimeout(() => {
+        if (phase !== "hear") return;
+        unshow();
+        setPhase("idle");
+        hide();
+      }, HEAR_MS);
+      return;
+    case "partial":
+      if (phase === "hear" && t) void show1(t);
+      return;
+    case "speech":
+      if (phase === "hear") {
+        clearTimeout(hearT);
+        if (t) void put(t);
+      } else if (phase === "ask") {
+        const a = yesNo(t);
+        if (a === "yes") send();
+        else if (a === "no") cancel();
+      }
   }
-  if (phase === "hear") {
-    clearTimeout(hearT);
-    void put(text);
-  } else if (phase === "ask") {
-    const a = yesNo(text);
-    if (a === "yes") send();
-    else if (a === "no") cancel();
-  }
+}
+
+/** show1 shows partial words live in the box (put replaces them). */
+async function show1(words: string): Promise<void> {
+  const box = await chatBox();
+  if (!box || phase !== "hear") return;
+  live ??= { box, base: box.value };
+  box.value = joinWords(live.base, words);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** unshow takes the partial words out again. */
+function unshow(): void {
+  if (!live) return;
+  live.box.value = live.base;
+  live.box.dispatchEvent(new Event("input", { bubbles: true }));
+  live = null;
 }
 
 /** put adds words to the open chat's box and asks "Send?". */
 async function put(words: string): Promise<void> {
   setPhase("idle");
+  const base = live?.base;
+  live = null;
   const box = await chatBox();
   if (!on) return;
   if (!box) return note(tx("voice.no_chat"));
-  box.value = joinWords(box.value, words);
+  box.value = joinWords(base ?? box.value, words);
   box.dispatchEvent(new Event("input", { bubbles: true }));
   setPhase("ask");
   askSend();
@@ -430,7 +356,7 @@ function answer(): void {
   if (!last || last.querySelector(".cursor")) return;
   reply = null;
   const text = speakText(textOf(last.querySelector(".msg-body") ?? last));
-  if (text) void ear?.say(text, langOf(text));
+  if (text) lap?.speak(text, langOf(text).slice(0, 2));
 }
 
 function onKey(e: KeyboardEvent): void {
@@ -448,9 +374,10 @@ function onKey(e: KeyboardEvent): void {
 
 function onVis(): void {
   if (!document.hidden) return listen();
-  ear?.stop();
-  ear?.hush();
-  hearing = false;
+  // hidden: the microphone closes at once
+  lap?.stop();
+  hearing = ready = false;
+  mark();
 }
 
 /** pulse runs twice a second while on: it starts the ear again after an
@@ -464,15 +391,15 @@ function pulse(): void {
 }
 
 function turnOn(user: boolean): void {
-  ear ??= pickEar();
-  if (!ear) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === "undefined") {
     save(false);
     return note(tx("voice.unsupported"));
   }
+  lap ??= laptop(sock, event, (why) => ended(why));
   on = true;
   save(true);
   next = 0;
-  backoff = 250;
+  backoff = 500;
   setPhase("idle");
   addEventListener("keydown", onKey, true);
   document.addEventListener("visibilitychange", onVis);
@@ -488,16 +415,18 @@ function turnOff(): void {
   clearInterval(tick);
   removeEventListener("keydown", onKey, true);
   document.removeEventListener("visibilitychange", onVis);
-  ear?.stop();
-  ear?.hush();
-  hearing = false;
+  lap?.stop();
+  hearing = ready = false;
   reply = null;
+  unshow();
   if (phase === "ask") hide();
   setPhase("idle");
 }
 
-/** toggle turns "hi termo" on or off (the ✦ menu, the command). */
-export async function toggle(): Promise<void> {
+/** toggle turns "hi termo" on or off (the ✦ menu, the command); page is
+ * the page's socket (voice/boot.ts). */
+export async function toggle(page?: () => WebSocket | null): Promise<void> {
+  if (page) sock = page;
   await prep();
   if (!on) return turnOn(true);
   turnOff();
@@ -505,7 +434,11 @@ export async function toggle(): Promise<void> {
 }
 
 /** resume turns it on again at load when it was on last time. */
-export async function resume(): Promise<void> {
+export async function resume(page?: () => WebSocket | null): Promise<void> {
+  if (page) sock = page;
   await prep();
   if (!on) turnOn(false);
 }
+
+// for the tests: how much went as sound and how much as gaps
+(window as unknown as { __voiceStats?: typeof stats }).__voiceStats = stats;

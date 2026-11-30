@@ -188,6 +188,11 @@ var nowChunk = page{Name: "now", Entry: "now/main.tsx"}
 // does), so app.js, workbench.js and home.js do not grow.
 var voiceChunk = page{Name: "voice", Entry: "voice/main.ts"}
 
+// voiceMic is "hi termo"'s microphone worklet (voicemic.js): voice.js
+// adds it to its AudioContext (audioWorklet.addModule), a file of its
+// own as a worklet needs; it imports nothing.
+var voiceMic = page{Name: "voicemic", Entry: "voice/worklet.ts"}
+
 // deskChunk is the desktop workbench's stylesheet (desk.css): index.html
 // links it for wide screens only (media="(min-width: 1200px)"), so a
 // phone neither waits for it nor counts it in its budget.
@@ -237,7 +242,7 @@ func Build(dir string) (map[string][]byte, error) {
 	if err := copyServed(vendorDir, pkgs, out); err != nil {
 		return nil, err
 	}
-	for _, p := range []page{deskChunk, appLayoutChunk, appPage, relayPage, editorChunk, persianChunk, deviceChunk, aictxChunk, pickerChunk, linkChunk, coeditChunk, parquetChunk, queueChunk, termChunk, tactileChunk, radialChunk, pagesChunk, gitphoneChunk, ptermChunk, nowChunk, voiceChunk, monacoAMD, monacoVim, monacoFrame, kitPage} {
+	for _, p := range []page{deskChunk, appLayoutChunk, appPage, relayPage, editorChunk, persianChunk, deviceChunk, aictxChunk, pickerChunk, linkChunk, coeditChunk, parquetChunk, queueChunk, termChunk, tactileChunk, radialChunk, pagesChunk, gitphoneChunk, ptermChunk, nowChunk, voiceChunk, voiceMic, monacoAMD, monacoVim, monacoFrame, kitPage} {
 		if p.Name != appPage.Name {
 			if _, err := os.Stat(filepath.Join(abs, "src", p.Entry)); errors.Is(err, os.ErrNotExist) {
 				continue // a folder without the kit or the editor (test fixtures)

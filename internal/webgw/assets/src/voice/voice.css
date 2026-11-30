@@ -17,6 +17,8 @@ html[data-voice] .strip-item.ai > :first-child::after {
   pointer-events: none;
 }
 html[data-voice] .rm-fab::before { top: 4px; left: 4px; z-index: 1; }
+html[data-voice="wait"] .rm-fab::before,
+html[data-voice="wait"] .strip-item.ai > :first-child::after { background: var(--muted); }
 html[data-voice] .strip-item.ai > :first-child { position: relative; }
 html[data-voice] .strip-item.ai > :first-child::after { width: 7px; height: 7px; top: -2px; left: -5px; box-shadow: 0 0 0 1.5px var(--strip); }
 html[data-voice="hear"] .rm-fab::before,

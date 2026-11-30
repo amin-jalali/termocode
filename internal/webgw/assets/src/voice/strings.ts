@@ -4,7 +4,7 @@
 // Pure.
 export const VS = {
   "voice.on": "Hi termo is on. Say “hi termo”, then your message.",
-  "voice.on_body": "Your browser turns speech into text. Some browsers send the audio to their own online speech service. Nothing goes to the AI until you say yes.",
+  "voice.on_body": "This device sends its microphone to your laptop, and the laptop turns speech into text. Nothing is saved. Nothing goes to the AI until you say yes.",
   "voice.off": "Hi termo is off.",
   "voice.mark": "hi termo listens",
   "voice.hear": "Listening… say your message.",
@@ -16,7 +16,8 @@ export const VS = {
   "voice.no_chat": "Open a chat first.",
   "voice.cant": "Cannot send now. The words stay in the chat box.",
   "voice.denied": "The microphone is blocked. Allow it, then turn hi termo on.",
-  "voice.unsupported": "This browser cannot hear speech.",
+  "voice.unsupported": "This browser cannot use the microphone here.",
+  "voice.busy": "Hi termo is in use on another device.",
   "voice.stopped": "Listening stopped: {why}",
 } as const;
 

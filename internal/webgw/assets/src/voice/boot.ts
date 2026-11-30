@@ -5,11 +5,30 @@
 // time in this browser, or when the user turns it on: the ✦ menu's "hi
 // termo" and the workbench's command send a "termocode-voice" event
 // (TOGGLE), which needs no value of the page.
+//
+// voice.js streams the microphone to the laptop on the page's own
+// socket (one socket, one sign-in). This file notes that socket as
+// the page opens it: it wraps the socket class, after relay.js's own wrap
+// (so the relay's tunnel socket is noted too), and keeps the last one of the
+// termocode.v2 subprotocol. app.js and its link do not change.
 import type * as Voice from "./main";
 import { ON_KEY } from "./wake";
 
 /** TOGGLE is the event that turns "hi termo" on or off. */
 export const TOGGLE = "termocode-voice";
+
+let sock: WebSocket | null = null;
+queueMicrotask(() => {
+  const W = globalThis.WebSocket;
+  globalThis.WebSocket = new Proxy(W, {
+    construct(t, a: [string | URL, (string | string[])?]) {
+      const s = new t(a[0], a[1]);
+      if ([a[1]].flat().includes("termocode.v2")) sock = s;
+      return s;
+    },
+  });
+});
+const page = (): WebSocket | null => sock;
 
 let p: Promise<typeof Voice> | null = null;
 const load = (): Promise<typeof Voice> =>
@@ -26,5 +45,5 @@ function wasOn(): boolean {
   }
 }
 
-addEventListener(TOGGLE, () => void load().then((m) => m.toggle(), () => undefined));
-if (wasOn()) void load().then((m) => m.resume(), () => undefined);
+addEventListener(TOGGLE, () => void load().then((m) => m.toggle(page), () => undefined));
+if (wasOn()) void load().then((m) => m.resume(page), () => undefined);
