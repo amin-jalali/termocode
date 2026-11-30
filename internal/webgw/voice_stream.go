@@ -72,9 +72,18 @@ const (
 	// voiceFramesPerSec caps the frames, whatever their size.
 	voiceFramesPerSec = 60
 	voiceFramesBurst  = 120
+	// voiceEndWait bounds how long a stopped stream takes to end.
+	voiceEndWait = 5 * time.Second
 	// DefaultVoiceMicWait is how long a stream waits for the laptop's
 	// own listen program to stop.
 	DefaultVoiceMicWait = 6 * time.Second
+)
+
+// A stream with no sound from the device for voiceIdle ends, and any
+// stream after voiceMax (tests change them).
+var (
+	voiceIdle = time.Minute
+	voiceMax  = 30 * time.Minute
 )
 
 // VoiceStreams lets devices use the laptop's "hi termo" engine.
@@ -110,11 +119,15 @@ type VoiceSession struct {
 
 // voiceRun is one running stream.
 type voiceRun struct {
-	cancel context.CancelFunc
-	q      chan []byte
-	ready  atomic.Bool
-	set    voice.Settings
-	lang   string
+	ctx      context.Context
+	cancel   context.CancelFunc
+	q        chan []byte
+	ready    atomic.Bool
+	set      voice.Settings
+	lang     string
+	last     atomic.Int64 // when the device last sent sound (unix ns)
+	stopping atomic.Bool
+	done     chan struct{} // closed once it ended and said so
 }
 
 type voiceCtlMsg struct {
@@ -210,6 +223,7 @@ func (v *VoiceSession) Frame(b []byte) (why string, code webproto.CloseCode) {
 			r := v.run
 			v.mu.Unlock()
 			if r != nil {
+				r.stopping.Store(true)
 				r.cancel()
 			}
 		case "speak":
@@ -244,6 +258,9 @@ func (v *VoiceSession) pcm(pcm []byte, n int) {
 	if warn {
 		v.voiceSend(voiceEv{Type: "error", Code: "too_fast", Message: "Too much sound at once: some was dropped."})
 	}
+	if r != nil {
+		r.last.Store(time.Now().UnixNano())
+	}
 	if r == nil || !r.ready.Load() || !ok {
 		return
 	}
@@ -264,6 +281,18 @@ func (v *VoiceSession) start(lang string) {
 	v.mu.Lock()
 	r := v.run
 	v.mu.Unlock()
+	if r != nil && r.stopping.Load() {
+		// stop, then start at once: the old one ends first (its turn)
+		select {
+		case <-r.done:
+		case <-time.After(2 * voiceEndWait):
+		case <-v.ctx.Done():
+			return
+		}
+		v.mu.Lock()
+		r = v.run
+		v.mu.Unlock()
+	}
 	if r != nil {
 		if r.ready.Load() {
 			v.voiceSend(voiceEv{Type: voice.EventReady})
@@ -288,7 +317,8 @@ func (v *VoiceSession) start(lang string) {
 	}
 	v.log(true, "")
 	ctx, cancel := context.WithCancel(v.ctx)
-	r = &voiceRun{cancel: cancel, q: make(chan []byte, voiceQueue), set: set, lang: lang}
+	r = &voiceRun{ctx: ctx, cancel: cancel, q: make(chan []byte, voiceQueue), set: set, lang: lang, done: make(chan struct{})}
+	r.last.Store(time.Now().UnixNano())
 	v.mu.Lock()
 	v.run = r
 	v.mu.Unlock()
@@ -303,6 +333,7 @@ func (v *VoiceSession) start(lang string) {
 // "ended".
 func (v *VoiceSession) loop(r *voiceRun, ctx context.Context, lock *voice.EngineLock) {
 	var why string
+	var code atomic.Value // "idle", "max"
 	defer func() {
 		r.cancel()
 		v.mu.Lock()
@@ -312,8 +343,34 @@ func (v *VoiceSession) loop(r *voiceRun, ctx context.Context, lock *voice.Engine
 		v.mu.Unlock()
 		v.hush()
 		lock.Release()
-		v.voiceSend(voiceEv{Type: "ended", Message: why})
+		c, _ := code.Load().(string)
+		v.voiceSend(voiceEv{Type: "ended", Message: why, Code: c})
+		close(r.done)
 	}()
+	// a device that sends no sound (or streams for hours) gives the
+	// laptop its turn back
+	crash.Go("web gateway: voice idle", func() {
+		began := time.Now()
+		tk := time.NewTicker(min(voiceIdle/3, time.Second))
+		defer tk.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-tk.C:
+				switch {
+				case now.Sub(time.Unix(0, r.last.Load())) > voiceIdle:
+					code.Store("idle")
+				case now.Sub(began) > voiceMax:
+					code.Store("max")
+				default:
+					continue
+				}
+				r.cancel()
+				return
+			}
+		}
+	})
 	wait := v.cfg.MicWait
 	if wait <= 0 {
 		wait = DefaultVoiceMicWait
@@ -388,17 +445,29 @@ func (v *VoiceSession) speak(text, lang string) {
 		lang = r.lang
 	}
 	v.hush()
-	sp, err := voice.StreamSpeak(v.ctx, r.set, text, lang)
+	sp, err := voice.StreamSpeak(r.ctx, r.set, text, lang)
 	if err != nil {
 		v.voiceSend(voiceEv{Type: "error", Code: "speak", Message: voice.Clean(err.Error())})
 		return
 	}
 	v.mu.Lock()
-	v.spk = sp
+	live := v.run == r
+	if live {
+		v.spk = sp
+	}
 	v.mu.Unlock()
+	if !live { // the stream ended meanwhile
+		sp.Stop()
+		return
+	}
 	crash.Go("web gateway: voice reading", func() {
 		for b := range sp.Audio() {
-			v.sendBytes(voiceSound, b)
+			v.mu.Lock()
+			mine := v.spk == sp
+			v.mu.Unlock()
+			if mine { // a hushed reading sends nothing more
+				v.sendBytes(voiceSound, b)
+			}
 		}
 		v.mu.Lock()
 		mine := v.spk == sp
