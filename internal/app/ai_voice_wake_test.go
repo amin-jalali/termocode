@@ -245,6 +245,20 @@ func TestWakeBareTimesOut(t *testing.T) {
 	}
 }
 
+// The listen program sends the wake at once and the words only when the
+// speech ends: "hi termo", a pause, then a long command still counts.
+func TestWakeBareThenLongCommandStillTaken(t *testing.T) {
+	m, _ := wakeModel(t, wakeSetUp)
+	wakeOn(t, m)
+	hear(t, m, voice.Event{Type: voice.EventWake})
+	later := aiWakeNow().Add(30 * time.Second) // a 10 s pause, then 20 s of words
+	aiWakeNow = func() time.Time { return later }
+	hear(t, m, voice.Event{Type: voice.EventSpeech, Text: "list my branches and then show the diff of the last commit"})
+	if !m.confirmOpen || m.confirmKind != confirmKindAIWakeAsk {
+		t.Fatal("the words after a pause and a long command were dropped")
+	}
+}
+
 func TestWakeOffStopsTheProgram(t *testing.T) {
 	m, _ := wakeModel(t, wakeSetUp)
 	f := wakeOn(t, m)
