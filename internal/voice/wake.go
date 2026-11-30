@@ -17,9 +17,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
@@ -34,6 +36,11 @@ const (
 	EventWake   = "wake"
 	EventSpeech = "speech"
 	EventError  = "error"
+	// EventPartial is words while the user still talks (a streaming
+	// engine); the next partial or speech replaces them.
+	EventPartial = "partial"
+	// EventInterrupt: the user talks over the reading; it stops.
+	EventInterrupt = "interrupt"
 )
 
 // maxLine caps one line of the listen program (bytes).
@@ -68,11 +75,22 @@ type Listener struct {
 }
 
 // Listen starts the listen program. Events are closed when it ends.
+// With s.Dir set it takes turns with a device's stream (lock_unix.go):
+// while a device streams, the program is stopped (the events stay open)
+// and it starts again after.
 func Listen(ctx context.Context, s Settings) (*Listener, error) {
 	if !s.WakeReady() {
 		return nil, errors.New(`voice wake is not set up: name a "listen" program in ` + FileName)
 	}
-	argv := s.ListenArgv()
+	if s.Dir == "" {
+		l, _, err := runListen(ctx, s.ListenArgv(), false)
+		return l, err
+	}
+	return listenInTurns(ctx, s.Dir, s.ListenArgv())
+}
+
+// runListen starts argv; with stdin the caller writes its input.
+func runListen(ctx context.Context, argv []string, stdin bool) (*Listener, io.WriteCloser, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := spawn.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Cancel = func() error { return terminate(cmd) }
@@ -80,14 +98,23 @@ func Listen(ctx context.Context, s Settings) (*Listener, error) {
 	dieWithParent(cmd)
 	l := &Listener{events: make(chan Event, 16), cancel: cancel, errOut: &capped{}}
 	cmd.Stderr = l.errOut
+	var in io.WriteCloser
+	if stdin {
+		w, err := cmd.StdinPipe()
+		if err != nil {
+			cancel()
+			return nil, nil, err
+		}
+		in = w
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
-		return nil, err
+		return nil, nil, err
 	}
 	if err := cmd.Start(); err != nil {
 		cancel()
-		return nil, err
+		return nil, nil, err
 	}
 	crash.Go("voice.Listen", func() {
 		sc := bufio.NewScanner(out)
@@ -123,7 +150,112 @@ func Listen(ctx context.Context, s Settings) (*Listener, error) {
 		l.mu.Unlock()
 		close(l.events)
 	})
-	return l, nil
+	return l, in, nil
+}
+
+// listenInTurns runs argv while no device streams (see Listen).
+func listenInTurns(ctx context.Context, dir string, argv []string) (*Listener, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	outer := &Listener{events: make(chan Event, 16), cancel: cancel, errOut: &capped{}}
+	finish := func(err error) {
+		outer.mu.Lock()
+		if !outer.stopped && ctx.Err() == nil {
+			outer.err = err
+		}
+		outer.mu.Unlock()
+		cancel()
+		close(outer.events)
+	}
+	// the first start is checked here, so a program that cannot start
+	// is an error of Listen as before
+	first, err := startTurn(ctx, dir, argv)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	crash.Go("voice.Listen turns", func() {
+		t := first
+		for {
+			if t == nil {
+				for RemoteHeld(dir) {
+					select {
+					case <-ctx.Done():
+						finish(nil)
+						return
+					case <-time.After(lockPoll):
+					}
+				}
+				var err error
+				if t, err = startTurn(ctx, dir, argv); err != nil {
+					finish(err)
+					return
+				}
+				if t == nil {
+					continue // a device took its turn first
+				}
+			}
+			yielded := t.run(ctx, outer.events, dir)
+			if !yielded || ctx.Err() != nil {
+				finish(t.l.Err())
+				return
+			}
+			t = nil
+		}
+	})
+	return outer, nil
+}
+
+// turn is one run of the laptop's listen program, with the mic lock.
+type turn struct {
+	l   *Listener
+	mic *EngineLock
+}
+
+// startTurn takes the mic lock and starts argv; nil, nil: a device
+// streams now.
+func startTurn(ctx context.Context, dir string, argv []string) (*turn, error) {
+	mic, ok := lockMic(dir)
+	if !ok {
+		return nil, nil
+	}
+	l, _, err := runListen(ctx, argv, false)
+	if err != nil {
+		mic.Release()
+		return nil, err
+	}
+	return &turn{l: l, mic: mic}, nil
+}
+
+// run forwards the events until the program ends; yielded: it was
+// stopped for a device's stream.
+func (t *turn) run(ctx context.Context, out chan<- Event, dir string) (yielded bool) {
+	defer t.mic.Release()
+	var gave atomic.Bool
+	done := make(chan struct{})
+	defer close(done)
+	crash.Go("voice.Listen watch", func() {
+		tk := time.NewTicker(lockPoll)
+		defer tk.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tk.C:
+				if RemoteHeld(dir) {
+					gave.Store(true)
+					t.l.Stop()
+					return
+				}
+			}
+		}
+	})
+	for ev := range t.l.Events() {
+		select {
+		case out <- ev:
+		case <-ctx.Done():
+		}
+	}
+	return gave.Load()
 }
 
 // parseEvent reads one line; ok is false for anything else.
@@ -133,9 +265,9 @@ func parseEvent(line []byte) (Event, bool) {
 		return Event{}, false
 	}
 	switch ev.Type {
-	case EventReady:
+	case EventReady, EventInterrupt:
 		return Event{Type: ev.Type}, true
-	case EventWake, EventSpeech:
+	case EventWake, EventSpeech, EventPartial:
 		return Event{Type: ev.Type, Text: Clean(ev.Text)}, true
 	case EventError:
 		return Event{Type: ev.Type, Message: Clean(ev.Message)}, true

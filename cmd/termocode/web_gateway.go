@@ -17,6 +17,7 @@ import (
 
 	"github.com/amin-jalali/termocode/internal/relay"
 	"github.com/amin-jalali/termocode/internal/session"
+	"github.com/amin-jalali/termocode/internal/voice"
 	"github.com/amin-jalali/termocode/internal/webgw"
 )
 
@@ -109,6 +110,10 @@ func webGatewayConfig(args []string, errw io.Writer) (webgw.RunConfig, bool) {
 		cfg.LAN = &webgw.LANConfig{CertDir: filepath.Join(*devices, "lan")}
 	}
 	cfg.DevicesDir = *devices
+	// "hi termo" on a device uses voice.json in termocode's config folder
+	if dir, err := voice.ConfigDir(); err == nil {
+		cfg.VoiceDir = dir
+	}
 	if *devices != "" {
 		// MOB-50: the paired gateway is the door to this user's other
 		// running workspaces on the machine.

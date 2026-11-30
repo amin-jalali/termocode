@@ -8,7 +8,6 @@ package voice
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -41,15 +40,7 @@ func Speak(ctx context.Context, s Settings, text string) (*Speaker, error) {
 	if !s.SpeakReady() {
 		return nil, errors.New(`read aloud is not set up: name a "speak" program in ` + FileName)
 	}
-	argv := s.fill(s.Speak, "")
-	stdin := !slices.ContainsFunc(argv, func(a string) bool { return strings.Contains(a, "{text}") })
-	arg := text
-	if strings.HasPrefix(arg, "-") {
-		arg = " " + arg // never read as an option of the program
-	}
-	for i, a := range argv {
-		argv[i] = strings.ReplaceAll(a, "{text}", arg)
-	}
+	argv, stdin := speakArgv(s.fill(s.Speak, ""), text)
 	ctx, cancel := context.WithTimeout(ctx, speakWait)
 	cmd := spawn.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Cancel = func() error { return terminate(cmd) }
