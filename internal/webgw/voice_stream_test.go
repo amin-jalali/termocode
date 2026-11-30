@@ -415,3 +415,62 @@ func TestBinaryStillRefusedWithoutVoice(t *testing.T) {
 		t.Fatalf("close %v", code)
 	}
 }
+
+func TestVoiceSilentStreamEnds(t *testing.T) {
+	// a device that starts and then sends nothing must not hold the
+	// laptop's one stream (and its own hi termo) for ever
+	old := voiceIdle
+	voiceIdle = 300 * time.Millisecond
+	t.Cleanup(func() { voiceIdle = old })
+	r := newVoiceRig(t, `echo $$ >> "$RUNS"; echo '{"type":"ready"}'; cat >/dev/null`, `cat >/dev/null`)
+	c, _ := r.connect()
+	ctl(t, c, map[string]any{"op": "start"})
+	waitEv(t, c, "ready")
+	if m := waitEv(t, c, "ended"); m["code"] != "idle" {
+		t.Fatalf("ended %v", m)
+	}
+	gone(t, r.pids()[0])
+	if voice.RemoteHeld(r.dir) {
+		t.Fatal("lock held after the idle end")
+	}
+}
+
+func TestVoiceStopThenStartAtOnce(t *testing.T) {
+	r := newVoiceRig(t, `echo $$ >> "$RUNS"; echo '{"type":"ready"}'; cat >/dev/null`, `cat >/dev/null`)
+	c, _ := r.connect()
+	ctl(t, c, map[string]any{"op": "start"})
+	waitEv(t, c, "ready")
+	ctl(t, c, map[string]any{"op": "stop"})
+	ctl(t, c, map[string]any{"op": "start"})
+	waitEv(t, c, "ended")
+	waitEv(t, c, "ready") // the new stream, not ignored
+	if n := len(r.pids()); n != 2 {
+		t.Fatalf("runs %d", n)
+	}
+}
+
+func TestVoiceSpeakAfterTheStreamEndedDoesNotRun(t *testing.T) {
+	r := newVoiceRig(t, `echo $$ >> "$RUNS"; echo '{"type":"ready"}'; cat >/dev/null`, `echo $$ >> "$RUNS"; cat >/dev/null; while :; do head -c 4800 /dev/zero; sleep 0.05; done`)
+	c, _ := r.connect()
+	ctl(t, c, map[string]any{"op": "start"})
+	waitEv(t, c, "ready")
+	ctl(t, c, map[string]any{"op": "speak", "text": "long"})
+	for readVoice(t, c).pcm == nil {
+	}
+	ctl(t, c, map[string]any{"op": "stop"})
+	waitEv(t, c, "ended")
+	pids := r.pids()
+	gone(t, pids[len(pids)-1]) // the reading ended with the stream
+	// and no old sound comes after the end
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	for {
+		typ, b, err := c.Read(ctx)
+		if err != nil {
+			break
+		}
+		if typ == websocket.MessageBinary && b[0] == voiceSound {
+			t.Fatal("sound after the stream ended")
+		}
+	}
+}
