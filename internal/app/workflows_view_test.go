@@ -59,6 +59,10 @@ func wfxRig(t *testing.T) (*Model, string) {
 		}
 	}
 	m.wfxLoad(ws)
+	// A test that turns a schedule on starts the scheduler's loop; stop it
+	// (Stop waits for the loop) so it cannot write a state file into the
+	// temp folders while they are removed.
+	t.Cleanup(m.wfxSchedStop)
 	return &m, ws
 }
 
