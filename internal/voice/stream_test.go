@@ -276,3 +276,40 @@ func lastPid(t *testing.T, path string) int {
 	pid, _ := strconv.Atoi(f[len(f)-1])
 	return pid
 }
+
+func TestALockFileWeCannotOpenIsNotHeld(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root opens anything")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "voice-remote.lock"), nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if RemoteHeld(dir) {
+		t.Fatal("an unreadable lock file reads as a stream for ever")
+	}
+}
+
+func TestProbingTheMicDoesNotTakeIt(t *testing.T) {
+	// the stream's check must never make the laptop's lockMic fail
+	dir := t.TempDir()
+	stop := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				WaitMicFree(context.Background(), dir)
+			}
+		}
+	}()
+	defer close(stop)
+	for range 300 {
+		l, ok := lockMic(dir)
+		if !ok || l.f == nil {
+			t.Fatal("the laptop got no real mic lock while a stream checked")
+		}
+		l.Release()
+	}
+}
