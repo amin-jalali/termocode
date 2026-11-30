@@ -122,6 +122,10 @@ func NewPageLang(t *testing.T, s *Server, vp Viewport, lang string) *Page {
 	return nil
 }
 
+// chromeExtra are more Chrome flags for the next pages (a test sets them
+// and puts them back: "hi termo"'s fake microphone).
+var chromeExtra []chromedp.ExecAllocatorOption
+
 // A Chrome start that gets no answer is stopped and tried again with a
 // fresh Chrome: on the macOS runner one start in many hangs for ever in
 // Target.attachToTarget (2026-10-30, the whole suite timed out on it).
@@ -148,6 +152,7 @@ func startPage(t *testing.T, s *Server, vp Viewport, lang, exe string, wait time
 	if s.Site.Scheme == "https" {
 		opts = append(opts, chromedp.Flag("ignore-certificate-errors", true)) // the test's own certificate
 	}
+	opts = append(opts, chromeExtra...)
 	if os.Getenv("CI") != "" {
 		// Hosted runners do not allow Chrome's user-namespace sandbox. The
 		// page is our own, served from loopback.

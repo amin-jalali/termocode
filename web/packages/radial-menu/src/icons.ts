@@ -41,8 +41,6 @@ export const ICONS: Record<string, string> = {
   chat: `<path d="M-8,-6 Q-8,-8 -6,-8 H6 Q8,-8 8,-6 V2 Q8,4 6,4 H-1 L-5,8 V4 H-6 Q-8,4 -8,2 Z" ${R}/>`,
   folder: `<path d="M-8.5,-6 Q-8.5,-7.5 -7,-7.5 H-2.5 L-.5,-5 H7 Q8.5,-5 8.5,-3.5 V6 Q8.5,7.5 7,7.5 H-7 Q-8.5,7.5 -8.5,6 Z" ${R}/>`,
   board: `<rect x="-8.5" y="-7.5" width="17" height="15" rx="2" ${S}/><path d="M-3,-7.5 V7.5 M2.8,-7.5 V7.5 M-6.5,-4 H-5 M-1,-4 H.8 M4.8,-4 H6.5 M-1,0 H.8" ${R}/>`,
-  globe: `<circle cx="0" cy="0" r="8" ${S}/><path d="M-8,0 H8 M0,-8 C-4,-4 -4,4 0,8 C4,4 4,-4 0,-8" ${S}/>`,
-  puzzle: `<path d="M-7,-3 H-3.5 A2.2,2.2 0 1 1 .5,-3 H4 V.5 A2.2,2.2 0 1 1 4,4.5 V8 H-7 Z" ${R}/>`,
 };
 
 /** iconSVG is icon name's markup in colour col (empty for an unknown name). */

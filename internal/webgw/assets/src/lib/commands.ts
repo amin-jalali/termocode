@@ -141,6 +141,8 @@ export function commands(): Command[] {
     { id: "aiProfileForm", label: "cmd.ai_profile_form", run: () => askLaptopForm("ai-profile-form") },
     { id: "aiAttach", label: "ai.attach", when: hasFile, run: () => activeDesk.peek()?.aiAct("attach") },
     { id: "aiDictate", label: "cmd.ai_dictate", when: () => canDictate() && dictateChat.peek() !== null, run: toggleDictate },
+    // "hi termo" on or off: voice/boot.ts (run before the page) hears the event and loads voice.js.
+    { id: "voiceWake", label: "cmd.voice_wake", run: () => void dispatchEvent(new Event("termocode-voice")) },
     { id: "agents", label: "cmd.agents", run: () => (setPanes({ side: true }), go({ tab: "more", rest: "agents", query: {} })) },
     { id: "worktrees", label: "cmd.worktrees", run: () => (setPanes({ side: true }), go({ tab: "more", rest: "worktrees", query: {} })) },
     { id: "showOnLaptop", label: "cmd.show_on_laptop", when: hasFile, run: () => { const f = activeFile.peek(); if (f) showOnLaptop(f); } },

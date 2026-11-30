@@ -8,6 +8,7 @@ import { signal } from "@preact/signals";
 import { t } from "../strings";
 import { drafts, setDraft } from "./drafts";
 import { toast } from "./toasts";
+import { joinWords } from "./words";
 
 /** The browser's speech recognizer, as much of it as we use. */
 interface Recognizer {
@@ -41,13 +42,7 @@ export const listening = signal<string | null>(null);
 let rec: Recognizer | null = null;
 let noted = false;
 
-/** joinWords adds words to a draft, with a space after a word. */
-export function joinWords(draft: string, words: string): string {
-  const w = words.replace(/\s+/g, " ").trim();
-  if (!w) return draft;
-  if (!draft || /\s$/.test(draft)) return draft + w;
-  return draft + " " + w;
-}
+export { joinWords };
 
 /** toggleDictate starts or stops listening for the shown composer's chat. */
 export function toggleDictate(): void {

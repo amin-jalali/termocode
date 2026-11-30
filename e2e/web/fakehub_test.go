@@ -31,6 +31,10 @@ type FakeHub struct {
 	tokens *webgw.Tokens
 	conns  chan *HubConn
 
+	// Voice, when set, plays the gateway's "hi termo" stream: binary
+	// frames go to a webgw.VoiceSession (fake or real engine programs).
+	Voice *webgw.VoiceStreams
+
 	mu       sync.Mutex
 	refuse   bool
 	attempts []time.Time // every GET /ws, refused or not
@@ -129,6 +133,8 @@ type HubConn struct {
 	mu    sync.Mutex
 	pings int
 	sent  []webproto.Msg // everything the page sent, pings included
+
+	voice *webgw.VoiceSession // "hi termo" (readLoop only)
 }
 
 func (c *HubConn) readLoop() {
@@ -139,8 +145,22 @@ func (c *HubConn) readLoop() {
 			return
 		}
 		if typ != websocket.MessageText {
-			c.hub.t.Errorf("page sent a binary frame")
-			return
+			if c.hub.Voice == nil {
+				c.hub.t.Errorf("page sent a binary frame")
+				return
+			}
+			if c.voice == nil {
+				c.voice = webgw.NewVoiceSession(c.ctx, c.hub.Voice, true, func(b []byte) {
+					wctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
+					defer cancel()
+					_ = c.ws.Write(wctx, websocket.MessageBinary, b)
+				}, nil, nil)
+			}
+			if why, _ := c.voice.Frame(b); why != "" {
+				c.hub.t.Errorf("page sent a bad voice frame: %s", why)
+				return
+			}
+			continue
 		}
 		m, err := webproto.DecodeClient(b)
 		if err != nil {

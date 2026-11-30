@@ -1,0 +1,64 @@
+/* "hi termo" (voice.js): its mark on the ✦ button and its one bubble.
+   voice.js sets <html data-voice="idle|hear|ask"> while it listens. */
+
+/* The mark: a green dot at the ✦ button's top left (Now's count keeps the
+   top right); it grows and the disc's ring turns green while it hears a
+   message or waits for a yes. The strip's ✦ (the status bar's on a
+   desktop) gets the dot too. */
+html[data-voice] .rm-fab::before,
+html[data-voice] .strip-item.ai > :first-child::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--bg);
+  pointer-events: none;
+}
+html[data-voice] .rm-fab::before { top: 4px; left: 4px; z-index: 1; }
+html[data-voice="wait"] .rm-fab::before,
+html[data-voice="wait"] .strip-item.ai > :first-child::after { background: var(--muted); }
+html[data-voice] .strip-item.ai > :first-child { position: relative; }
+html[data-voice] .strip-item.ai > :first-child::after { width: 7px; height: 7px; top: -2px; left: -5px; box-shadow: 0 0 0 1.5px var(--strip); }
+html[data-voice="hear"] .rm-fab::before,
+html[data-voice="ask"] .rm-fab::before { width: 16px; height: 16px; top: 2px; left: 2px; animation: voice-pulse 1.2s ease-in-out infinite alternate; }
+html[data-voice="hear"] .rm-fab-disc,
+html[data-voice="ask"] .rm-fab-disc { stroke: var(--green); }
+html[data-voice="hear"] .strip-item.ai > :first-child::after,
+html[data-voice="ask"] .strip-item.ai > :first-child::after { animation: voice-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes voice-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-voice] .rm-fab::before,
+  html[data-voice] .strip-item.ai > :first-child::after { animation: none; }
+}
+
+/* The bubble: just over the chat box (or the tab bar), never a bar of
+   its own; voice.js sets its bottom. */
+.voice-bubble {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: var(--s2, 8px) var(--s3, 12px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-float);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.voice-bubble p { margin: 0; }
+.voice-title { font-weight: 600; }
+.voice-body { margin-top: 4px; color: var(--muted); font-size: 0.875rem; }
+.voice-ask { display: flex; align-items: center; gap: var(--s3, 12px); flex-wrap: wrap; border-color: var(--green); }
+.voice-ask .voice-q { flex: 1 1 12rem; }
+.voice-hint { color: var(--muted); font-size: 0.875rem; }
+.voice-acts { display: flex; gap: var(--s2, 8px); margin-inline-start: auto; }

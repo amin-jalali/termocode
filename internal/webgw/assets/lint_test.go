@@ -38,14 +38,14 @@ var sourceRules = []rule{
 	// loads Add to AI Chat (aictx.js, lib/aictx.ts) and This device, Pair
 	// a Device… and Devices… (device.js, lib/device.tsx). Each is a
 	// fixed path.
-	{name: "dynamic import", re: regexp.MustCompile(`\bimport\s*\(`), allow: map[string]bool{"lib/lazy.ts": true, "monaco/frame.ts": true, "lib/device.tsx": true, "lib/aictx.ts": true, "lib/links.ts": true, "lib/coedit.ts": true, "lib/parquet.ts": true, "lib/queue.ts": true, "lib/xterm.ts": true, "lib/tactile.ts": true, "lib/radial.ts": true, "lib/pages.ts": true, "lib/gitphone.ts": true, "lib/pterm.ts": true, "home/Home.tsx": true}},
+	{name: "dynamic import", re: regexp.MustCompile(`\bimport\s*\(`), allow: map[string]bool{"lib/lazy.ts": true, "monaco/frame.ts": true, "lib/device.tsx": true, "lib/aictx.ts": true, "lib/links.ts": true, "lib/coedit.ts": true, "lib/parquet.ts": true, "lib/queue.ts": true, "lib/xterm.ts": true, "lib/tactile.ts": true, "lib/radial.ts": true, "lib/pages.ts": true, "lib/gitphone.ts": true, "lib/pterm.ts": true, "home/Home.tsx": true, "voice/boot.ts": true, "voice/main.ts": true}}, // voice/boot.ts loads voice.js, voice/main.ts the page's strings-fa.js ("hi termo")
 	{name: "remote script/style", re: regexp.MustCompile(`(?i)@import|url\(\s*["']?(https?:)?//`)},
 	// Only the prefs module touches localStorage, and it never holds a
 	// secret; and the bookmark key of a remembered browser (WEBP-12), the
 	// one secret kept past the tab, in net/devicekey.ts alone.
 	// lib/tactileprefs.ts keeps the Tactile keyboard's three settings
 	// (on, sound, vibration) apart, so tactile.js reads them without the page.
-	{name: "localStorage", re: regexp.MustCompile(`\blocalStorage\b`), allow: map[string]bool{"lib/prefs.ts": true, "lib/tactileprefs.ts": true, "net/devicekey.ts": true, "relay/main.ts": true, "radial.ts": true}}, // radial.ts: the radial's favourites and its button's spot (RM-2)
+	{name: "localStorage", re: regexp.MustCompile(`\blocalStorage\b`), allow: map[string]bool{"lib/prefs.ts": true, "lib/tactileprefs.ts": true, "net/devicekey.ts": true, "relay/main.ts": true, "radial.ts": true, "voice/boot.ts": true, "voice/main.ts": true}}, // radial.ts: the radial's favourites and its button's spot (RM-2); voice/: "hi termo" on or off
 	// Only the auth module keeps the session token, in sessionStorage.
 	{name: "sessionStorage", re: regexp.MustCompile(`\bsessionStorage\b`), allow: map[string]bool{"net/auth.ts": true, "relay/main.ts": true}},
 	// Network: only the auth module fetches (POST /auth), only the link opens a socket.
@@ -68,7 +68,7 @@ var sourceRules = []rule{
 	// sides checking the other's origin and window (monaco/protocol.ts).
 	// lib/popout.ts opens this page's own terminal route in a new window
 	// (WEBP-13): a fixed same-origin path, no message.
-	{name: "postMessage/window.open", re: regexp.MustCompile(`\b(postMessage|window\.open)\s*\(`), allow: map[string]bool{"lib/deskeditor.ts": true, "monaco/frame.ts": true, "lib/popout.ts": true}},
+	{name: "postMessage/window.open", re: regexp.MustCompile(`\b(postMessage|window\.open)\s*\(`), allow: map[string]bool{"lib/deskeditor.ts": true, "monaco/frame.ts": true, "lib/popout.ts": true, "voice/worklet.ts": true}}, // voice/worklet.ts: the mic worklet posts to its own port
 	// Names from the hub or the URL (folders, topics, query keys) are never
 	// keys of a plain object: "__proto__" would swap its prototype and
 	// "constructor" would read Object's. Tables built from data are a Map
@@ -232,6 +232,12 @@ func TestBundleRunsNoStringCodeAndFetchesNothing(t *testing.T) {
 			text = strings.Replace(text, `import("/assets/device.js")`, "", 1)
 			text = strings.Replace(text, `import("/assets/aictx.js")`, "", 1)   // Add to AI Chat (lib/aictx.ts), a fixed path
 			text = strings.Replace(text, `import("/assets/parquet.js")`, "", 1) // Export as Parquet (lib/parquet.ts), a fixed path
+		}
+		if e.Path == "applayout.js" || e.Path == "relay.js" { // "hi termo"'s loader (voice/boot.ts), a fixed path
+			text = strings.Replace(text, `import("/assets/voice.js")`, "", 1)
+		}
+		if e.Path == "voice.js" { // the page's own Persian strings, a fixed path
+			text = strings.Replace(text, `import("/assets/strings-fa.js")`, "", 1)
 		}
 		if e.Path == "monaco-frame.js" { // the frame's one dynamic import: Vim mode (WEBP-1), a fixed path
 			text = strings.Replace(text, `import("/assets/monaco-vim.js")`, "", 1)

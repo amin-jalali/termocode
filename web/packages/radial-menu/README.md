@@ -54,7 +54,7 @@ page: the closed hub first; the hub opens and folds the rings in place).
 Icons: the design's fifteen (`star starFill plus ask open find diff
 shell set check format bolt branch up down`) and more in the same hand
 (`pencil play bug flask db box cloud plug gear grid phone home list flow
-flag laptop chat folder board globe puzzle`).
+flag laptop chat folder board`).
 
 ## Behaviour
 
