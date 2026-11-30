@@ -284,7 +284,8 @@ func TestVoiceEventsGoOnlyToTheirDevice(t *testing.T) {
 	b, _ := r.connect()
 	ctl(t, a, map[string]any{"op": "start"})
 	waitEv(t, a, "ready")
-	audio(t, a, 5120)
+	audio(t, a, 2560)
+	audio(t, a, 2560)
 	waitEv(t, a, "speech")
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
@@ -343,7 +344,8 @@ func TestVoiceWakeInterruptsTheReading(t *testing.T) {
 	ctl(t, c, map[string]any{"op": "speak", "text": "A long answer."})
 	for readVoice(t, c).pcm == nil {
 	}
-	audio(t, c, 5120) // the fake hears a wake
+	audio(t, c, 2560) // the fake hears a wake after two frames
+	audio(t, c, 2560)
 	waitEv(t, c, "interrupt")
 	pids := r.pids()
 	gone(t, pids[len(pids)-1]) // the speak program

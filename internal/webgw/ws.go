@@ -103,6 +103,9 @@ type WSConfig struct {
 	// MaxHubs caps the other workspaces one browser has open at once
 	// (web_projects_max; 0: webproto.MaxHubs).
 	MaxHubs int
+	// Voice lets a device use the laptop's "hi termo" engine over binary
+	// frames (voice_stream.go); nil: a binary frame closes the link.
+	Voice *VoiceStreams
 }
 
 // Defaults of WSConfig.
@@ -441,6 +444,8 @@ type wsConn struct {
 	sideHello []byte              // hello without token or resume, for project hubs
 	sideMu    sync.Mutex          // guards sides
 	sides     map[string]*sideHub // MOB-50: the other workspaces' hubs, by key
+
+	voice voiceConn // "hi termo" from this device (voice_stream.go)
 }
 
 // serve runs one connection until it ends.
@@ -687,8 +692,10 @@ func (c *wsConn) fromBrowser() {
 			return
 		}
 		if typ != websocket.MessageText {
-			c.protoError("binary", webproto.CloseUnsupportedData)
-			return
+			if !c.voiceFrame(b) {
+				return
+			}
+			continue
 		}
 		msg, err := webproto.DecodeClient(b)
 		if err != nil {
