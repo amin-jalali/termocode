@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -216,5 +217,28 @@ func TestFeaturesTurnAIGroupsOff(t *testing.T) {
 	}
 	if got := strings.Join(names, ","); got != "read_file,kube_list" {
 		t.Fatalf("tools = %s", got)
+	}
+}
+
+// Spec: each part's Settings row (and the AI's settings_set, which uses
+// the same rows) turns that part on and off at once, by its key.
+func TestFeaturesSettingsRowsSwitchEachPart(t *testing.T) {
+	m := featuresTestModel(t)
+	for key, id := range map[string]string{
+		"setting-feature-databases":  features.Databases,
+		"setting-feature-containers": features.Containers,
+		"setting-feature-kubernetes": features.Kubernetes,
+		"setting-feature-http":       features.HTTP,
+		"setting-feature-workflows":  features.Workflows,
+		"setting-feature-testing":    features.Testing,
+	} {
+		was := featureOn(id)
+		m.applySetting(key, strconv.FormatBool(!was))
+		if featureOn(id) == was {
+			t.Errorf("%s did not switch %s", key, id)
+		}
+		if got, _ := featureSettingValue(key); got != strconv.FormatBool(!was) {
+			t.Errorf("%s shows %q", key, got)
+		}
 	}
 }
