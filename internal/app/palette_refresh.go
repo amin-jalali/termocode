@@ -13,6 +13,7 @@ func (m Model) commandPaletteItems() []picker.Item {
 	items = withKeyHints(items, m.keys)
 	items = append(items, userCommandsItems()...)
 	items = append(items, m.extPaletteItems()...) // Group I
+	items = featurePaletteFilter(items)           // the parts the user turned off (features.go)
 	// Promote frequently-used commands to the front so muscle memory
 	// works: type a few letters and the right command is already
 	// near the cursor.

@@ -19,6 +19,7 @@ import (
 	"github.com/amin-jalali/termocode/internal/ai"
 	"github.com/amin-jalali/termocode/internal/clock"
 	"github.com/amin-jalali/termocode/internal/containers"
+	"github.com/amin-jalali/termocode/internal/features"
 	"github.com/amin-jalali/termocode/internal/services"
 	"github.com/amin-jalali/termocode/internal/toast"
 )
@@ -311,6 +312,9 @@ func (m Model) servicesVisible() bool {
 // revealServicesView shows the Services view (focused when asked) and
 // starts detection the first time.
 func (m *Model) revealServicesView(focus bool) tea.Cmd {
+	if cmd, ok := m.featureGate(features.Containers); !ok { // features.go
+		return cmd
+	}
 	m.activity.SetActive(activity.ViewServices)
 	if !m.showExp {
 		m.showExp = true

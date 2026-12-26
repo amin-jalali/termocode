@@ -105,7 +105,7 @@ func aiCheckAction(id string) (aiActionPolicy, error) {
 func (m *Model) aiLiveActions() []picker.Item {
 	items := append(paletteItems(), tasksPaletteItems()...)
 	items = append(items, userCommandsItems()...)
-	return append(items, m.extPaletteItems()...)
+	return featurePaletteFilter(append(items, m.extPaletteItems()...)) // features.go
 }
 
 // aiPanelNames are the show_panel targets.

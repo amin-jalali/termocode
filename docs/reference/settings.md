@@ -69,6 +69,17 @@ Settings live in `~/.config/termocode/config.json` (or `$XDG_CONFIG_HOME/termoco
 | `ai_until_done_rounds` | int | `3` | Work until done (the until-done profile, /done, AI: Work Until Done): how many times verify runs at most (1 to 10). A profile's loop.max_rounds wins over it. |
 | `ai_until_done_budget_usd` | number | `2.00` | Work until done: the run pauses and asks once its steps have cost this many US dollars. 0 means no budget. A profile's budget_usd wins over it. |
 
+## Features
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `feature_databases` | bool | `false` | Show Databases (database connections, SQL consoles, tables and Redis). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
+| `feature_containers` | bool | `false` | Show Containers (Docker and Podman: containers, images, compose and dev services). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
+| `feature_kubernetes` | bool | `false` | Show Kubernetes (clusters: pods, logs, Helm and manifests). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
+| `feature_http` | bool | `false` | Show HTTP client (.http request files: send, environments, history). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
+| `feature_workflows` | bool | `true` | Show Workflows (the project's AI workflows: run, schedule, history). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
+| `feature_testing` | bool | `true` | Show Testing (the test explorer: find, run and debug tests). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
+
 ## HTTP
 
 | Key | Type | Default | Description |
@@ -296,6 +307,7 @@ Settings live in `~/.config/termocode/config.json` (or `$XDG_CONFIG_HOME/termoco
 | `TERMOCODE_AI_BASE_URL` | AI API base URL; wins over `ai_base_url`. |
 | `TERMOCODE_AI_MODEL` | AI chat model; wins over `ai_model`. |
 | `TERMOCODE_AI_PROVIDER` | AI provider; wins over `ai_provider` in config.json. |
+| `TERMOCODE_FEATURES` | `all`: every part (Databases, Containers, Kubernetes, HTTP client …) starts on. The `feature_*` keys in config.json still win; Preferences: Features… changes them. |
 | `TERMOCODE_FONT_DELTA` | Font size change asked of the terminal at launch (kitty with remote control only); wins over font_delta in config.json (default 0 = off). |
 | `TERMOCODE_FRAME_PACING` | on / off: wait for the terminal before sending more frames, so a held key stops at once on a slow line (default: on over SSH). |
 | `TERMOCODE_ICON_MODE` | Icon set: `nerd_font`, `unicode` or `ascii`. |

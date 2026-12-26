@@ -118,6 +118,7 @@ func (m *Model) reloadLiveSettings() tea.Cmd {
 			_ = m.nvim.Command(fmt.Sprintf("setglobal tabstop=%d shiftwidth=%d", n, n))
 		}
 		m.toast = quiet
+		m.applyFeatures() // a hand edit of feature_* (features.go)
 		if m.ai != nil {
 			if !reflect.DeepEqual(m.ai.settings, nextAI) {
 				st.aiPending = true

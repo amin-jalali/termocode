@@ -298,6 +298,7 @@ var aiRestParity = map[string]string{
 	"ext.panel":                   "ide_op",
 	"ext.select":                  "ide_op",
 	"ext.status_run":              "extensions",
+	"features":                    "settings_set", // feature_<id> keys (features.go)
 	"file.image":                  "look_at",
 	"file.text":                   "read_file",
 	"files.list":                  "glob",

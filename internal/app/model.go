@@ -1126,6 +1126,7 @@ func New() Model {
 
 func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{tea.HideCursor, fetchGitCmd(), gitAutoRefreshTick(), m.secretsWarmReadyCmd()}
+	applyFeatureViews(currentFeatures()) // the parts the user turned off (features.go)
 	if cmd := m.initClipboardCapture(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}

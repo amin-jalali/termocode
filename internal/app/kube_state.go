@@ -9,6 +9,7 @@ import (
 
 	"github.com/amin-jalali/termocode/internal/activity"
 	"github.com/amin-jalali/termocode/internal/crash"
+	"github.com/amin-jalali/termocode/internal/features"
 	"github.com/amin-jalali/termocode/internal/kube"
 )
 
@@ -133,6 +134,9 @@ func (m *Model) kubeVisible() bool {
 
 // revealKube shows the view (Kubernetes: Show) and focuses it.
 func (m *Model) revealKube() tea.Cmd {
+	if cmd, ok := m.featureGate(features.Kubernetes); !ok { // features.go
+		return cmd
+	}
 	m.activity.SetActive(activity.ViewKubernetes)
 	if !m.showExp {
 		m.showExp = true

@@ -420,6 +420,7 @@ func paletteItems() []picker.Item {
 		{ID: "lsp-manage", Title: "LSP: Manage Language Servers..."},
 		{ID: "dap-install", Title: "DAP: Install Adapter..."},
 		{ID: "open-settings-ui", Title: "Preferences: Open Settings (UI)"},
+		{ID: "features", Title: "Preferences: Features…"}, // the parts on or off (features.go)
 		{ID: "edit-custom-theme", Title: "Preferences: Edit Custom Theme"},
 		{ID: "customize-keybindings", Title: "Preferences: Customize Keybindings"},
 		// Group H — settings sync + user snippets.
@@ -495,6 +496,8 @@ func (m *Model) dispatchPaletteAction(id string) tea.Cmd {
 		return cmd
 	}
 	switch id {
+	case "features": // features.go
+		return m.openFeaturesPicker()
 	case nowPaletteID: // Now + Review (now_tui.go): no AI needed
 		return m.openNowPage()
 	case "save": // git status / markers refresh as after Ctrl+S

@@ -19,6 +19,7 @@ import (
 	"github.com/amin-jalali/termocode/internal/containers"
 	"github.com/amin-jalali/termocode/internal/crash"
 	"github.com/amin-jalali/termocode/internal/dbclient"
+	"github.com/amin-jalali/termocode/internal/features"
 	"github.com/amin-jalali/termocode/internal/services"
 )
 
@@ -273,6 +274,9 @@ func (m Model) databasesVisible() bool {
 }
 
 func (m *Model) revealDatabasesView(focus bool) tea.Cmd {
+	if cmd, ok := m.featureGate(features.Databases); !ok { // features.go
+		return cmd
+	}
 	m.activity.SetActive(activity.ViewDatabases)
 	if !m.showExp {
 		m.showExp = true

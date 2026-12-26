@@ -91,6 +91,9 @@ func sandbox(t testing.TB, nvim bool) {
 		// The Databases view looks at docker and local ports itself;
 		// tests that want it switch it on.
 		"TERMOCODE_NO_DB_DISCOVERY": "1",
+		// Every part on (features): the tests were written before some
+		// started off; the defaults have their own tests.
+		"TERMOCODE_FEATURES": "all",
 		// gh reads its logins from $XDG_CONFIG_HOME/gh (empty here) and
 		// these variables: a real gh is never signed in inside a test.
 		"GH_TOKEN":            "",

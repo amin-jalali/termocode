@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	runewidth "github.com/amin-jalali/termocode/internal/cellwidth"
+	"github.com/amin-jalali/termocode/internal/features"
 	"github.com/amin-jalali/termocode/internal/keymap"
 	"github.com/amin-jalali/termocode/internal/theme"
 )
@@ -100,6 +101,7 @@ type overflowMenuItem struct {
 	action   func(m *Model) tea.Cmd
 	shortcut string // pre-resolved at build time
 	group    menuGroup
+	feature  string // the part the row belongs to ("": core; features.go)
 }
 
 // overflowMenuRow is a renderer-side row — either a real item OR a
@@ -271,9 +273,14 @@ func (m Model) overflowMenuItems() []overflowMenuItem {
 	ctx := m.overflowMenuContextSnapshot()
 	hints := overflowMenuShortcuts(m.keys)
 	all := append(overflowMenuAllItems(hints), aiOverflowMenuItems(hints)...) // Group A
+	return overflowMenuFilter(all, ctx)
+}
+
+// overflowMenuFilter keeps the rows visible in ctx whose part is on.
+func overflowMenuFilter(all []overflowMenuItem, ctx overflowMenuContext) []overflowMenuItem {
 	out := make([]overflowMenuItem, 0, len(all))
 	for _, it := range all {
-		if it.visible != nil && !it.visible(ctx) {
+		if it.visible != nil && !it.visible(ctx) || it.feature != "" && !featureOn(it.feature) {
 			continue
 		}
 		out = append(out, it)
@@ -362,6 +369,7 @@ func overflowMenuAllItems(hints map[keymap.Action]string) []overflowMenuItem {
 		{
 			label:    "Run Tests",
 			group:    groupContext,
+			feature:  features.Testing,
 			shortcut: hint(keymap.ActionRunTests),
 			visible:  func(c overflowMenuContext) bool { return !c.InTerminal && c.Lang == "go" },
 			action:   func(m *Model) tea.Cmd { return m.runTestsCmd() },
@@ -383,6 +391,7 @@ func overflowMenuAllItems(hints map[keymap.Action]string) []overflowMenuItem {
 		{
 			label:    "Send Request",
 			group:    groupContext,
+			feature:  features.HTTP,
 			shortcut: hint(keymap.ActionHTTPSend),
 			visible:  func(c overflowMenuContext) bool { return !c.InTerminal && c.Lang == "http" },
 			action:   func(m *Model) tea.Cmd { return m.httpSendAction() },
@@ -390,12 +399,14 @@ func overflowMenuAllItems(hints map[keymap.Action]string) []overflowMenuItem {
 		{
 			label:   "Copy as curl",
 			group:   groupContext,
+			feature: features.HTTP,
 			visible: func(c overflowMenuContext) bool { return !c.InTerminal && c.Lang == "http" },
 			action:  func(m *Model) tea.Cmd { return m.httpCopyCurlAction() },
 		},
 		{
 			label:   "Select Environment…",
 			group:   groupContext,
+			feature: features.HTTP,
 			visible: func(c overflowMenuContext) bool { return !c.InTerminal && c.Lang == "http" },
 			action:  func(m *Model) tea.Cmd { return m.openHTTPEnvPicker() },
 		},

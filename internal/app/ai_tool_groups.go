@@ -1,9 +1,11 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/amin-jalali/termocode/internal/ai"
+	"github.com/amin-jalali/termocode/internal/features"
 )
 
 // Tool groups of a chat turn (ai.DeferToolGroups): a request sends the
@@ -79,12 +81,32 @@ func (s *aiState) aiTurnToolGroups() *ai.LoadedGroups {
 // for (aiAttachGroups); they load first.
 func (s *aiState) aiDeferTurnTools(tools []ai.Tool, native bool, preload []string) []ai.Tool {
 	if !native || !ai.ToolGroupsEnabled(s.settings.ToolGroups) {
-		return tools
+		return aiDropOffParts(tools) // every tool, less the parts turned off (features.go)
 	}
 	loaded := s.aiTurnToolGroups()
 	loaded.Load(preload...)
 	ab := aiAbilityStates(s.settings.Abilities, aiWorkspaceRoot(), preload) // ai_abilities.go
 	return ai.DeferToolGroupsWith(tools, aiCoreTools, aiDeferGroups, loaded, ai.GroupPolicy{State: ab.state, Enable: ab.enable})
+}
+
+// aiDropOffParts drops the tools of the parts the user turned off.
+func aiDropOffParts(tools []ai.Tool) []ai.Tool {
+	s := currentFeatures()
+	if len(s.Off()) == 0 {
+		return tools
+	}
+	out := make([]ai.Tool, 0, len(tools))
+	for _, t := range tools {
+		if slices.Contains(aiCoreTools, t.Name) {
+			out = append(out, t)
+			continue
+		}
+		if p, ok := features.ForAIGroup(ai.ToolGroupOf(aiDeferGroups, t.Name)); ok && !s.On(p.ID) {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // aiAttachGroups are the tool groups the attachments call for: a

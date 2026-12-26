@@ -880,6 +880,7 @@ Open the palette with `F1` and type a few letters of a command. **Key** is the d
 | Preferences: Customize Keybindings | `customize-keybindings` |   |   |
 | Preferences: Edit Custom Theme | `edit-custom-theme` |   |   |
 | Preferences: Export termocode Settings File… | `settings-export` |   |   |
+| Preferences: Features… | `features` |   |   |
 | Preferences: Import from Another Editor… | `prefs-import-editor` |   |   |
 | Preferences: Import termocode Settings File… | `settings-import` |   |   |
 | Preferences: Open Settings (UI) | `open-settings-ui` |   |   |

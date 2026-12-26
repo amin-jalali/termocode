@@ -52,12 +52,14 @@ func TestMain(m *testing.M) {
 		"TERMOCODE_PLUGINS_DIR":     filepath.Join(home, "plugins"),
 		"TERMOCODE_HEADLESS":        "1",
 		"TERMOCODE_NO_DB_DISCOVERY": "1",
-		"DISPLAY":                   "",
-		"WAYLAND_DISPLAY":           "",
-		"HTTP_PROXY":                "http://127.0.0.1:9",
-		"HTTPS_PROXY":               "http://127.0.0.1:9",
-		"http_proxy":                "http://127.0.0.1:9",
-		"https_proxy":               "http://127.0.0.1:9",
+		// Every part on (features.go); features_test.go checks the defaults.
+		"TERMOCODE_FEATURES": "all",
+		"DISPLAY":            "",
+		"WAYLAND_DISPLAY":    "",
+		"HTTP_PROXY":         "http://127.0.0.1:9",
+		"HTTPS_PROXY":        "http://127.0.0.1:9",
+		"http_proxy":         "http://127.0.0.1:9",
+		"https_proxy":        "http://127.0.0.1:9",
 		// No D-Bus session: the OS keyring is never probed (secrets_ui.go).
 		"DBUS_SESSION_BUS_ADDRESS": "",
 	} {

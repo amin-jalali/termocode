@@ -496,6 +496,7 @@ func connectScenes() []Scene {
 }
 
 func TestMain(m *testing.M) {
+	_ = os.Setenv("TERMOCODE_FEATURES", "all") // every part on, as the screens were made (features)
 	if name := os.Getenv(childCaseEnv); name != "" {
 		os.Exit(runChild(name))
 	}
@@ -701,6 +702,7 @@ func renderInChild(t *testing.T, bin string, c goldenCase) string {
 		"LANG=C.UTF-8", "LC_ALL=C.UTF-8", "TZ=UTC",
 		"SHELL=/bin/sh", "PS1=$ ",
 		"GIT_CONFIG_NOSYSTEM=1",
+		"TERMOCODE_FEATURES=all", // every part on, as the screens were made (features)
 		"TERMOCODE_PLUGINS_DIR=" + plugins,
 		"TERMOCODE_TOOLS_DIR=" + filepath.Join(root, "tools"),
 		"TERMOCODE_AI_BASE_URL=http://127.0.0.1:9",

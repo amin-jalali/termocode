@@ -75,15 +75,41 @@ func SetWorkflowsShown(on bool) {
 // WorkflowsShown reports whether the Workflows icon is in the bar.
 func WorkflowsShown() bool { return workflowsShown }
 
+// hiddenViews are the views of parts the user turned off (features):
+// no icon, and they never become active. Package-level like extraItems.
+var hiddenViews map[View]bool
+
+// SetHidden hides views (and shows every other one); no argument shows
+// them all.
+func SetHidden(views ...View) {
+	viewCache.Lock()
+	viewCache.out = "" // the cache key does not cover the item list
+	viewCache.Unlock()
+	hiddenViews = nil
+	for _, v := range views {
+		if hiddenViews == nil {
+			hiddenViews = map[View]bool{}
+		}
+		hiddenViews[v] = true
+	}
+}
+
+// Hidden reports whether v is hidden (SetHidden).
+func Hidden(v View) bool { return hiddenViews[v] }
+
 // topAll is the built-in top group (with Workflows when shown) plus the
-// extension items.
+// extension items, less the hidden views.
 func topAll() []item {
-	if len(extraItems) == 0 && !workflowsShown {
+	if len(extraItems) == 0 && !workflowsShown && len(hiddenViews) == 0 {
 		return topItems
 	}
 	out := make([]item, 0, len(topItems)+len(extraItems)+1)
-	out = append(out, topItems...)
-	if workflowsShown {
+	for _, it := range topItems {
+		if !hiddenViews[it.view] {
+			out = append(out, it)
+		}
+	}
+	if workflowsShown && !hiddenViews[ViewWorkflows] {
 		out = append(out, workflowsItem)
 	}
 	return append(out, extraItems...)

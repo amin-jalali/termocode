@@ -649,6 +649,7 @@ missing	db-tsqlt-run	Databases|S
 missing	db-virtual-objects	Databases|S
 missing	debug-sidecar-start	Debug|S
 missing	debug-sidecar-stop	Debug|S
+missing	features	Workspace|S
 missing	git-ai-changelog	Git|S
 missing	git-ai-compose	Git|S
 missing	git-ai-explain-changes	Git|S
