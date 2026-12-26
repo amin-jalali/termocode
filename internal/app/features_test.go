@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -282,4 +283,27 @@ func featCmdMsg(cmd tea.Cmd) tea.Msg {
 		return nil
 	}
 	return cmd()
+}
+
+// Spec: each part's Settings row (and the AI's settings_set, which uses
+// the same rows) turns that part on and off at once, by its key.
+func TestFeaturesSettingsRowsSwitchEachPart(t *testing.T) {
+	m := featuresTestModel(t)
+	for key, id := range map[string]string{
+		"setting-feature-databases":  features.Databases,
+		"setting-feature-containers": features.Containers,
+		"setting-feature-kubernetes": features.Kubernetes,
+		"setting-feature-http":       features.HTTP,
+		"setting-feature-workflows":  features.Workflows,
+		"setting-feature-testing":    features.Testing,
+	} {
+		was := featureOn(id)
+		m.applySetting(key, strconv.FormatBool(!was))
+		if featureOn(id) == was {
+			t.Errorf("%s did not switch %s", key, id)
+		}
+		if got, _ := featureSettingValue(key); got != strconv.FormatBool(!was) {
+			t.Errorf("%s shows %q", key, got)
+		}
+	}
 }
