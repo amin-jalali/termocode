@@ -218,3 +218,68 @@ func TestFeaturesTurnAIGroupsOff(t *testing.T) {
 		t.Fatalf("tools = %s", got)
 	}
 }
+
+// Spec (owner 2026-12-26): when termocode finds something for a part that
+// is off (a compose file, a kubeconfig …), one small hint asks "Turn on
+// X?"; a click turns it on. The hint never turns a part on by itself,
+// shows one part a session, and never asks about the same part twice.
+func TestFeaturesDetectHint(t *testing.T) {
+	m := featuresTestModel(t)
+	found := map[string]bool{"kube": true}
+	old := aiAbilityFound
+	aiAbilityFound = func(g, _ string) bool { return found[g] }
+	t.Cleanup(func() { aiAbilityFound = old })
+
+	msg := featCmdMsg(m.featureHintCmd())
+	hint, ok := msg.(featureHintMsg)
+	if !ok || hint.id != features.Kubernetes {
+		t.Fatalf("hint = %#v", msg)
+	}
+	mm, _ := m.update(hint)
+	m = &mm
+	live := m.toast.Live()
+	if len(live) != 1 || live[0].Title != "Turn on Kubernetes?" {
+		t.Fatalf("toasts = %+v", live)
+	}
+	if featureOn(features.Kubernetes) {
+		t.Fatal("a hint must never turn a part on by itself")
+	}
+	if c, ok := live[0].Click.(featureEnableClickMsg); !ok || c.id != features.Kubernetes {
+		t.Fatalf("click = %#v", live[0].Click)
+	}
+
+	// Asked once: the next session finds Databases, not Kubernetes again.
+	found["db"] = true
+	if h, _ := featCmdMsg(m.featureHintCmd()).(featureHintMsg); h.id != features.Databases {
+		t.Fatalf("second session hint = %#v", h)
+	}
+	if msg := featCmdMsg(m.featureHintCmd()); msg != nil {
+		t.Fatalf("every found part was asked; got %#v", msg)
+	}
+
+	// The click turns it on.
+	mm, cmd := m.update(live[0].Click)
+	_ = cmd
+	if !featureOn(features.Kubernetes) {
+		t.Fatal("the click must turn Kubernetes on")
+	}
+	_ = mm
+
+	// A part that is on gets no hint.
+	featuresTestModel(t)
+	if err := setFeature(features.Kubernetes, true); err != nil {
+		t.Fatal(err)
+	}
+	found = map[string]bool{"kube": true}
+	if msg := featCmdMsg(m.featureHintCmd()); msg != nil {
+		t.Fatalf("Kubernetes is on; got %#v", msg)
+	}
+}
+
+// featCmdMsg runs cmd (nil: nil) and returns its message.
+func featCmdMsg(cmd tea.Cmd) tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	return cmd()
+}
