@@ -662,6 +662,8 @@ func (m Model) updateInner(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.onCommitPickDone(msg)
 	case rebaseTodoMsg, rebaseCheckMsg, rebaseDoneMsg, fixupCheckMsg: // git_rebase.go
 		return m, m.onRebaseMsg(msg)
+	case featureHintMsg: // features.go: "Turn on X?" for a part found but off
+		return m, m.onFeatureHint(msg)
 	case featureEnableClickMsg: // features.go: a click on "… is off"
 		return m, m.setFeatureNow(msg.id, true)
 	case undoPlanMsg, undoDoneMsg, redoClickMsg, redoDoneMsg, reflogListMsg: // git_undo.go

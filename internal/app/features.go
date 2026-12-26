@@ -1,8 +1,10 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/amin-jalali/termocode/internal/activity"
 	"github.com/amin-jalali/termocode/internal/ai"
+	"github.com/amin-jalali/termocode/internal/cfgfile"
 	"github.com/amin-jalali/termocode/internal/features"
 	"github.com/amin-jalali/termocode/internal/keymap"
 	"github.com/amin-jalali/termocode/internal/picker"
@@ -286,4 +289,73 @@ func webFeatureOff(name string) string {
 	}
 	p, _ := features.Find(id)
 	return p.Name + " is off on the laptop. Turn it on in Settings › Features."
+}
+
+// ── The detect hint ────────────────────────────────────────────────────
+
+// featureHintMsg: termocode found something for the part id, which is
+// off and was never asked about.
+type featureHintMsg struct{ id string }
+
+// featureHintsFile keeps the parts the hint asked about once
+// (feature_hints.json in the config folder), so it never asks twice.
+const featureHintsFile = "feature_hints.json"
+
+// featureHintCmd looks off the UI loop for one off part this project
+// uses (aiAbilityFound: a compose file, a kubeconfig …) that was never
+// asked about, marks it asked and says which. nil: nothing to ask. It is
+// run once a session (Init), so one hint a session at most.
+func (m Model) featureHintCmd() tea.Cmd {
+	root, err := m.rootDir()
+	if err != nil {
+		return nil
+	}
+	set := currentFeatures()
+	return func() tea.Msg {
+		dir, err := configDir()
+		if err != nil {
+			return nil
+		}
+		path := filepath.Join(dir, featureHintsFile)
+		asked := map[string]bool{}
+		if b, err := os.ReadFile(path); err == nil {
+			_ = json.Unmarshal(b, &asked) // a broken file: ask again, then rewrite it
+		}
+		for _, p := range features.Parts {
+			if set.On(p.ID) || asked[p.ID] || !featureFound(p, root) {
+				continue
+			}
+			err := cfgfile.Update(path, func(kv map[string]any) error { kv[p.ID] = true; return nil })
+			if err != nil {
+				recordError("[features] " + featureHintsFile + ": " + err.Error())
+				return nil // could not remember it: do not risk asking every session
+			}
+			return featureHintMsg{id: p.ID}
+		}
+		return nil
+	}
+}
+
+// featureFound: the project or the user has something for part p (only
+// the parts whose AI group termocode can look for).
+func featureFound(p features.Part, root string) bool {
+	for _, g := range p.AIGroups {
+		if slices.Contains(aiAbilityNeeds, g) && aiAbilityFound(g, root) {
+			return true
+		}
+	}
+	return false
+}
+
+// onFeatureHint shows the one quiet hint; only its click turns the part
+// on (featureEnableClickMsg).
+func (m *Model) onFeatureHint(msg featureHintMsg) tea.Cmd {
+	p, ok := features.Find(msg.id)
+	if !ok || featureOn(p.ID) {
+		return nil
+	}
+	var cmd tea.Cmd
+	m.toast, cmd = m.toast.PushClick(toast.Info, "Turn on "+p.Name+"?",
+		"This project seems to use it. Click to turn it on (Preferences: Features…).", featureEnableClickMsg{id: p.ID})
+	return cmd
 }
