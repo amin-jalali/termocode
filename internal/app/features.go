@@ -226,8 +226,9 @@ func init() {
 	for _, p := range features.Parts {
 		settingsRows = append(settingsRows, settingsRow{ID: featureRowPrefix + p.ID, Label: features.Key(p.ID), Kind: "bool",
 			Default: strconv.FormatBool(p.Default),
-			Desc:    "Show " + p.Name + " (" + p.About + "). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…."})
+			Desc:    "Show " + p.Name + " (" + p.About + "). Off hides its view, commands, keys, web pages and AI tools. Same as Preferences: Features…."})
 		aiSettingPolicies[features.Key(p.ID)] = aiConfirm(ai.ClassSettings)
+		webSettingsAllow[features.Key(p.ID)] = true // the web's Settings page (web_settings_view.go)
 	}
 }
 
@@ -259,4 +260,30 @@ func (m *Model) applyFeatureSetting(id, value string) (tea.Cmd, bool) {
 		return m.pushToastDetail(toast.Errr, features.Key(p)+": expected true or false", ""), true
 	}
 	return m.setFeatureNow(p, b), true
+}
+
+// ── The web panel ──────────────────────────────────────────────────────
+
+// featureWebParts are the parts of the web's op and topic names (their
+// first word): a call or a view of an off part is refused, whatever page
+// asks (a phone's More list, a link, an old tab).
+var featureWebParts = map[string]string{
+	"db": features.Databases, "redis": features.Databases,
+	"containers": features.Containers, "services": features.Containers,
+	"kube":      features.Kubernetes,
+	"http":      features.HTTP,
+	"workflows": features.Workflows,
+	"tests":     features.Testing,
+}
+
+// webFeatureOff says why the web may not use name (an op "db.query" or a
+// topic "tests"): "" when its part is on.
+func webFeatureOff(name string) string {
+	first, _, _ := strings.Cut(name, ".")
+	id, ok := featureWebParts[first]
+	if !ok || featureOn(id) {
+		return ""
+	}
+	p, _ := features.Find(id)
+	return p.Name + " is off on the laptop. Turn it on in Settings › Features."
 }

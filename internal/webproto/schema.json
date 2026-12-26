@@ -17886,6 +17886,12 @@
         "ext": {
           "$ref": "#/defs/StatusExt"
         },
+        "features_off": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "root": {
           "type": "string"
         },

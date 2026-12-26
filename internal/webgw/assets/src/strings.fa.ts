@@ -490,6 +490,8 @@ export const FA: Record<TranslatedKey, string> = {
   "wf.trust_laptop": "Not trusted yet. Read and trust it on the laptop.",
   "wf.broken": "Its file has problems. Fix it on the laptop.",
   "more.settings": "تنظیمات",
+  "feat.off": "{name} خاموش است. در تنظیمات › Features روشن می‌شود.",
+  "feat.turn_on": "روشن کردن",
   "settings.readonly": "فقط خواندنی. تنظیمات را روی لپ‌تاپ عوض کنید.",
   "settings.none": "تنظیمی برای نشان دادن نیست.",
   "settings.default": "پیش‌فرض {value}",

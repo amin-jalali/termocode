@@ -7,6 +7,9 @@
 import { addStrings } from "./strings";
 
 export const SD = {
+  // A view whose part the user turned off (ui/Workbench.tsx FeatureOff)
+  "feat.off": "{name} is off. Settings › Features turns it on.",
+  "feat.turn_on": "Turn on",
   // Settings (the desktop's; the phone's are pages/strings.ts)
   "settings.readonly": "Read only. Change settings on the laptop.",
   "settings.none": "No settings to show.",

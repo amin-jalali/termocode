@@ -96,6 +96,9 @@ func (m *Model) webSubscribe(h *webHub, c *webConn, name string) error {
 	if !ok || def.snapshot == nil {
 		return webErr(webproto.CodeNotFound, "This view is not available yet.")
 	}
+	if why := webFeatureOff(t.Name); why != "" { // a part the user turned off (features.go)
+		return webErr(webproto.CodeForbidden, why)
+	}
 	sub := c.subs[name]
 	if sub == nil {
 		if err := webSubCaps(c, t); err != nil {
