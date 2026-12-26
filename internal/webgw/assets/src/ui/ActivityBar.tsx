@@ -17,6 +17,7 @@ import { activeFile, panes, setPanes } from "../lib/workbench";
 import { status, store, waiting } from "../session";
 import { workflowsBadge } from "../state/workflows";
 import { hasExtPanels } from "../views/desk/DeskExtensions";
+import { offParts, viewOff } from "../lib/features";
 import type { Route } from "../state/route";
 import { t, type StringKey } from "../strings";
 import { Cod } from "./icons";
@@ -218,7 +219,9 @@ export function ActivityBar() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const top = ACTIVITIES.filter((x) => x.id !== "extensions" || hasExtPanels());
+  // A view whose part the user turned off is not in the bar (lib/features.ts).
+  const off = offParts(store.topic("status").value?.data);
+  const top = ACTIVITIES.filter((x) => (x.id !== "extensions" || hasExtPanels()) && !viewOff(off, x.id));
   const shown = shownTop(
     top.map((x) => x.id),
     slots,

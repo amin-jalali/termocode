@@ -1245,6 +1245,7 @@ export interface StatusSnap {
   theme: StatusTheme;
   update?: string;
   ext?: StatusExt;
+  features_off?: string[];
 }
 
 export interface StatusAI {

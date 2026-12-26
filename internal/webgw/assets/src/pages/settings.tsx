@@ -47,7 +47,18 @@ export function readItems(data: unknown): Setting[] {
 
 // Words a key is made of that are names, not words.
 const UPPER: Record<string, string> = { ai: "AI", mcp: "MCP", http: "HTTP", tls: "TLS", kb: "KB", mb: "MB", usd: "USD", ssh: "SSH", url: "URL" };
-const NAMES: Record<string, string> = { show_hidden: "Show hidden files", ai_until_done_budget_usd: "AI until-done budget (USD)", ai_until_done_rounds: "AI until-done rounds" };
+const NAMES: Record<string, string> = {
+  show_hidden: "Show hidden files",
+  ai_until_done_budget_usd: "AI until-done budget (USD)",
+  ai_until_done_rounds: "AI until-done rounds",
+  // The Features group: one switch per part (lib/features.ts).
+  feature_databases: "Databases",
+  feature_containers: "Containers",
+  feature_kubernetes: "Kubernetes",
+  feature_http: "HTTP client",
+  feature_workflows: "Workflows",
+  feature_testing: "Testing",
+};
 
 /** words turns a config key into a name: dashboard_logo → Dashboard logo. */
 export function words(key: string): string {
@@ -81,6 +92,7 @@ function tile(s: Setting): [IconName, string] {
   if (s.key.startsWith("http_")) return ["globe", "var(--blue)"];
   if (s.key.includes("session") || s.key.includes("reconnect")) return ["term", "#555"];
   if (s.key.startsWith("update")) return ["refresh", "#555"];
+  if (s.key.startsWith("feature_")) return ["list", "var(--blue)"];
   return ["gear", "#555"];
 }
 

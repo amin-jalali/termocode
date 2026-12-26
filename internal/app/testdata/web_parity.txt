@@ -193,6 +193,7 @@ web	edit-custom-theme	op:theme.color_set
 web	explorer-rename-selected	cmd:renameFile
 web	explorer-toggle-preview	cmd:togglePreview
 web	explorer-undo-rename	cmd:undoRename
+web	features	cmd:settings
 web	find-files	cmd:search
 web	find-references	op:lsp.references
 web	fold-all	cmd:foldAll

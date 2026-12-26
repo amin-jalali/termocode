@@ -42,6 +42,9 @@ import {
   escapeKey,
 } from "../lib/workbench";
 import { link, listOf, store } from "../session";
+import { offParts, PART, viewOff } from "../lib/features";
+import { toast } from "../lib/toasts";
+import { Button } from "./Button";
 import type { Tab } from "../state/route";
 import { t } from "../strings";
 import { ChatView, GitView, MoreView } from "../views/views";
@@ -483,9 +486,26 @@ function workbenchKeys(e: KeyboardEvent): void {
   if (k === "g" && e.ctrlKey && activeFile.peek()) return run(() => (quick.value = { mode: "line" }));
 }
 
+/** FeatureOff stands in for a view whose part the user turned off (a
+ * link, a key, an old tab): one line and Turn on, which sets the part's
+ * switch on the laptop as the Settings page does (lib/features.ts). */
+function FeatureOff({ view }: { view: string }) {
+  const part = PART[view.split("/")[0]] ?? "";
+  const on = () => link.request("settings.set", { key: "feature_" + part, value: "true" }).catch((e: unknown) => toast("warn", e instanceof Error ? e.message : String(e)));
+  return (
+    <div class="empty refused feature-off" role="status" data-part={part}>
+      <p>{t("feat.off", { name: t(sideLabel(view as Activity)) })}</p>
+      <Button kind="neutral" small needsLink onClick={on}>
+        {t("feat.turn_on")}
+      </Button>
+    </div>
+  );
+}
+
 /** SideView is the side bar's view: the route's when it has one there,
  * else the last one shown (the editor area keeps its own). */
 function SideView({ id }: { id: Activity }) {
+  if (viewOff(offParts(store.topic("status").value?.data), id)) return <FeatureOff view={id} />; // lib/features.ts
   const reg = registeredSideView(id);
   if (reg) return <>{reg()}</>;
   switch (id) {

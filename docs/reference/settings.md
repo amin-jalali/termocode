@@ -73,12 +73,12 @@ Settings live in `~/.config/termocode/config.json` (or `$XDG_CONFIG_HOME/termoco
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `feature_databases` | bool | `false` | Show Databases (database connections, SQL consoles, tables and Redis). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
-| `feature_containers` | bool | `false` | Show Containers (Docker and Podman: containers, images, compose and dev services). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
-| `feature_kubernetes` | bool | `false` | Show Kubernetes (clusters: pods, logs, Helm and manifests). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
-| `feature_http` | bool | `false` | Show HTTP client (.http request files: send, environments, history). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
-| `feature_workflows` | bool | `true` | Show Workflows (the project's AI workflows: run, schedule, history). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
-| `feature_testing` | bool | `true` | Show Testing (the test explorer: find, run and debug tests). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…. |
+| `feature_databases` | bool | `false` | Show Databases (database connections, SQL consoles, tables and Redis). Off hides its view, commands, keys, web pages and AI tools. Same as Preferences: Features…. |
+| `feature_containers` | bool | `false` | Show Containers (Docker and Podman: containers, images, compose and dev services). Off hides its view, commands, keys, web pages and AI tools. Same as Preferences: Features…. |
+| `feature_kubernetes` | bool | `false` | Show Kubernetes (clusters: pods, logs, Helm and manifests). Off hides its view, commands, keys, web pages and AI tools. Same as Preferences: Features…. |
+| `feature_http` | bool | `false` | Show HTTP client (.http request files: send, environments, history). Off hides its view, commands, keys, web pages and AI tools. Same as Preferences: Features…. |
+| `feature_workflows` | bool | `true` | Show Workflows (the project's AI workflows: run, schedule, history). Off hides its view, commands, keys, web pages and AI tools. Same as Preferences: Features…. |
+| `feature_testing` | bool | `true` | Show Testing (the test explorer: find, run and debug tests). Off hides its view, commands, keys, web pages and AI tools. Same as Preferences: Features…. |
 
 ## HTTP
 

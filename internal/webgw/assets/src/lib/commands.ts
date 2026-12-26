@@ -7,6 +7,7 @@
 import { signal } from "@preact/signals";
 import type { FilesListRes, UserSnippetList, WorkspaceList, BookmarkList, BookmarkToggle, FilesRecent, LspSymbols, PaletteItem, PaletteList, SnippetList } from "../../../../webproto/proto";
 import { link, store } from "../session";
+import { offParts, viewOff } from "./features";
 import type { StringKey } from "../strings";
 import { t } from "../strings";
 import { toast } from "./toasts";
@@ -708,9 +709,17 @@ function laptopCommand(it: PaletteItem): Command {
   };
 }
 
-/** allCommands is the page's commands, then the laptop's. */
+/** CMD_VIEW: a page command id's first word is the view it belongs to
+ * ("dbFilter" is the Databases view's). */
+const CMD_VIEW = /^(db|containers|services|http|kube|testing|workflows)(?=[A-Z])/;
+
+/** allCommands is the page's commands, then the laptop's (the laptop
+ * already left out the commands of the parts the user turned off; the
+ * page's own ones of those views go here, lib/features.ts). */
 export function allCommands(): Command[] {
-  return [...commands(), ...(laptopCmds.value ?? []).map(laptopCommand)];
+  const off = offParts(store.topic("status").peek()?.data);
+  const mine = commands().filter((c) => !viewOff(off, CMD_VIEW.exec(c.id)?.[1] ?? ""));
+  return [...mine, ...(laptopCmds.value ?? []).map(laptopCommand)];
 }
 
 /** recentCmds are the ids of the commands run last, newest first (per browser). */

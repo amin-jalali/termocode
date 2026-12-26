@@ -30,6 +30,10 @@ type StatusSnap struct {
 	// the laptop.
 	Update string     `json:"update,omitempty"`
 	Ext    *StatusExt `json:"ext,omitempty"` // extension panels and status items (data_ext.go)
+	// FeaturesOff are the parts of termocode the user turned off
+	// (internal/features: "databases", "kubernetes" …); the page hides
+	// their views.
+	FeaturesOff []string `json:"features_off,omitempty"`
 }
 
 // StatusAI is the AI chip.
