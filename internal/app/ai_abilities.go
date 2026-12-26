@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/amin-jalali/termocode/internal/ai"
+	"github.com/amin-jalali/termocode/internal/features"
 	"github.com/amin-jalali/termocode/internal/picker"
 	"github.com/amin-jalali/termocode/internal/services"
 	"github.com/amin-jalali/termocode/internal/theme"
@@ -68,11 +70,15 @@ type aiAbilities struct {
 	mu    sync.Mutex
 	set   map[string]string
 	found map[string]bool
+	parts features.Set // the parts the user turned on or off (features.go)
 }
 
 func (a *aiAbilities) state(g string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if p, ok := features.ForAIGroup(g); ok && !a.parts.On(p.ID) {
+		return ai.AbilityOff // its part is off: the AI asks first
+	}
 	if v := a.set[g]; v == ai.AbilityOn || v == ai.AbilityDemand || v == ai.AbilityOff {
 		return v
 	}
@@ -86,7 +92,7 @@ func (a *aiAbilities) state(g string) string {
 // setting, else on demand or (nothing found) off; a preloaded group is
 // found.
 func aiAbilityStates(set map[string]string, root string, preload []string) *aiAbilities {
-	a := &aiAbilities{set: map[string]string{}, found: map[string]bool{}}
+	a := &aiAbilities{set: map[string]string{}, found: map[string]bool{}, parts: currentFeatures()}
 	for k, v := range set {
 		a.set[k] = v
 	}
@@ -101,7 +107,20 @@ func aiAbilityStates(set map[string]string, root string, preload []string) *aiAb
 func (a *aiAbilities) enable(_ context.Context, g string) error {
 	a.mu.Lock()
 	a.set[g] = ai.AbilityDemand
+	p, part := features.ForAIGroup(g)
+	if part {
+		a.parts = maps.Clone(a.parts)
+		if a.parts == nil {
+			a.parts = features.Set{}
+		}
+		a.parts[p.ID] = true
+	}
 	a.mu.Unlock()
+	if part && !featureOn(p.ID) { // the user allowed it: its part comes on too
+		if err := setFeature(p.ID, true); err != nil {
+			return err
+		}
+	}
 	path, err := ai.ConfigPath()
 	if err != nil {
 		return err
@@ -137,7 +156,9 @@ func (m *Model) aiAbilityItems() []picker.Item {
 	for _, g := range aiDeferGroups {
 		st := a.state(g.Name)
 		hint := aiAbilityWord(st)
-		if _, set := s.settings.Abilities[g.Name]; !set && st == ai.AbilityOff {
+		if p, ok := features.ForAIGroup(g.Name); ok && !a.parts.On(p.ID) {
+			hint += " (" + p.Name + " is off in Features…)"
+		} else if _, set := s.settings.Abilities[g.Name]; !set && st == ai.AbilityOff {
 			hint += " (nothing found)"
 		}
 		items = append(items, picker.Item{ID: g.Name, Title: g.Name + " — " + g.About, Hint: hint})

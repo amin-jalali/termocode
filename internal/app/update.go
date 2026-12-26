@@ -15,6 +15,7 @@ import (
 	"github.com/amin-jalali/termocode/internal/confirm"
 	"github.com/amin-jalali/termocode/internal/dbclient"
 	"github.com/amin-jalali/termocode/internal/explorer"
+	"github.com/amin-jalali/termocode/internal/features"
 	"github.com/amin-jalali/termocode/internal/findbar"
 	"github.com/amin-jalali/termocode/internal/git"
 	"github.com/amin-jalali/termocode/internal/importview"
@@ -661,6 +662,8 @@ func (m Model) updateInner(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.onCommitPickDone(msg)
 	case rebaseTodoMsg, rebaseCheckMsg, rebaseDoneMsg, fixupCheckMsg: // git_rebase.go
 		return m, m.onRebaseMsg(msg)
+	case featureEnableClickMsg: // features.go: a click on "… is off"
+		return m, m.setFeatureNow(msg.id, true)
 	case undoPlanMsg, undoDoneMsg, redoClickMsg, redoDoneMsg, reflogListMsg: // git_undo.go
 		return m, m.onUndoMsg(msg)
 	case mergeStagesMsg, mergeSyncMsg, mergeResolvedMsg, mergeWholeDoneMsg: // git_merge_view.go
@@ -1868,6 +1871,9 @@ func (m Model) handleGlobalKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if matchedAction == keymap.ActionHTTPSend && msg.String() == "ctrl+enter" && !m.sendKeyBuffer() {
 		matchedAction = keymap.ActionNone // Ctrl+Enter stays the editor's key elsewhere
 	}
+	if id, ok := m.featureOfAction(matchedAction); ok && !featureOn(id) { // features.go: an off part's key
+		return m, m.featureOffToast(id)
+	}
 	if m.preferredCodeAction != nil && matchedAction != keymap.ActionApplyPreferredCodeAction {
 		m.preferredCodeAction = nil
 	}
@@ -2654,6 +2660,8 @@ func (m *Model) handlePickerSelect(msg picker.SelectMsg) tea.Cmd {
 		return m.onContainerLogsPicked(msg.ID)
 	case pickerKindRegistryCatalog: // containers_registry_more.go
 		return m.onCatalogPicked(msg.ID)
+	case pickerKindFeatures: // features.go
+		return m.onFeaturePicked(msg.ID)
 	default:
 		if cmd, ok := m.handleGitxPickerSelect(msg.ID); ok { // gitx_hub.go
 			return cmd
@@ -3141,6 +3149,9 @@ func (m *Model) showSidebarView(v activity.View) tea.Cmd {
 	}
 	switch v {
 	case activity.ViewTests: // Group E: discover on first open
+		if cmd, ok := m.featureGate(features.Testing); !ok { // features.go
+			return cmd
+		}
 		return m.ensureTestsDiscovered()
 	case activity.ViewDatabases:
 		return m.revealDatabasesView(false)

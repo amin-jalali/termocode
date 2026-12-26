@@ -510,6 +510,7 @@ func EnvCatalog() []EnvVar {
 		{"TERMOCODE_PROBE", "`off`: never ask the terminal what it can do at start (images, cell size, kitty keyboard); the environment decides. A terminal that did not answer is not asked again for 7 days (`$XDG_STATE_HOME/termocode/termcaps.json`)."},
 		{"TERMOCODE_SYNC", "on / off: draw each frame as one (synchronized output, mode 2026), so no half-drawn frame shows on a slow link (default: on when the terminal says it supports it)."},
 		{"TERMOCODE_ICON_MODE", "Icon set: `nerd_font`, `unicode` or `ascii`."},
+		{"TERMOCODE_FEATURES", "`all`: every part (Databases, Containers, Kubernetes, HTTP client …) starts on. The `feature_*` keys in config.json still win; Preferences: Features… changes them."},
 		{"TERMOCODE_NERD_FONT", "Legacy: `1` is the same as `TERMOCODE_ICON_MODE=nerd_font`."},
 		{"TERMOCODE_PLUGINS_DIR", "Folder for the Neovim plugins termocode clones on first launch."},
 		{"TERMOCODE_TOOLS_DIR", "Folder for language servers and debug adapters installed by termocode."},

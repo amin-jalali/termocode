@@ -3373,6 +3373,7 @@ Search the web (Brave Search) and return titles, urls and short snippets. Read a
 | `ext-manage-new-process` | Extensions: New Process Extension (Python)... | never | opens a picker or prompt that only the user can answer; use a typed tool |
 | `ext-manage-open-folder` | Extensions: Open Folder | never | acts outside the IDE (OS shell, file manager or browser) |
 | `ext-manage-reload` | Extensions: Reload | confirm (run) |   |
+| `features` | Preferences: Features… | never | opens a picker or prompt that only the user can answer; use a typed tool |
 | `find-files` | Search: Find in Files | never | opens a picker or prompt that only the user can answer; use a typed tool (search) |
 | `find-files-overlay` | Search: Find in Files (Live Overlay) | never | opens a picker or prompt that only the user can answer; use a typed tool (search) |
 | `find-references` | LSP: Find All References | auto |   |
@@ -3963,6 +3964,12 @@ Search the web (Brave Search) and return titles, urls and short snippets. Read a
 | `db_time_format` | confirm (settings) |   |
 | `db_time_zone` | confirm (settings) |   |
 | `db_timeout` | never | AI provider, credentials and approvals stay with the user |
+| `feature_containers` | confirm (settings) |   |
+| `feature_databases` | confirm (settings) |   |
+| `feature_http` | confirm (settings) |   |
+| `feature_kubernetes` | confirm (settings) |   |
+| `feature_testing` | confirm (settings) |   |
+| `feature_workflows` | confirm (settings) |   |
 | `font_delta` | confirm (settings) |   |
 | `git_ai_attribution` | never | who is named on the AI's commits is the user's choice |
 | `git_auto_fetch` | never | starts a timer that talks to the remote; only the user turns it on |

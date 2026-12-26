@@ -101,7 +101,7 @@ func newSettingsModal() settingsModal {
 // settingsRows declaration stays untouched and unrelated callers don't need
 // to learn about UI grouping.
 func settingsCategories() map[string]string {
-	return aiSettingsCategories(map[string]string{ // Group A adds "AI"
+	return featureSettingsCategories(aiSettingsCategories(map[string]string{ // Group A adds "AI"; features.go "Features"
 		"setting-theme":              "Appearance",
 		"setting-notifications":      "Editor",
 		"setting-icons":              "Appearance",
@@ -117,7 +117,7 @@ func settingsCategories() map[string]string {
 		"setting-search-max-results": "Search",
 		"setting-persistent-session": "Editor",
 		"setting-auto-reconnect":     "Editor",
-	})
+	}))
 }
 
 // SetSize remembers the screen size so Box() can compute its layout.

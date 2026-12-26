@@ -332,6 +332,9 @@ func (m *Model) openSettingsPicker() tea.Cmd {
 // currentSettingValue returns the human-readable representation of a
 // setting's current value, used as the picker row hint.
 func currentSettingValue(r settingsRow, cfg settingsConfig) string {
+	if v, ok := featureSettingValue(r.ID); ok { // features.go
+		return v
+	}
 	if v, ok := aiSettingValue(r.ID); ok { // Group A
 		return v
 	}
@@ -433,6 +436,9 @@ func (m *Model) applySetting(id, value string) tea.Cmd {
 	row, ok := findSettingsRow(id)
 	if !ok {
 		return nil
+	}
+	if cmd, ok := m.applyFeatureSetting(row.ID, value); ok { // features.go
+		return cmd
 	}
 	if cmd, ok := m.applyAISetting(row.ID, value); ok { // Group A
 		return cmd

@@ -307,6 +307,7 @@ var aiActionPolicies = map[string]aiActionPolicy{
 	"reset-session":                 aiNever(aiNoSession),
 	"pick-theme":                    aiNever(aiNoPicker),
 	"open-settings-ui":              aiNever(aiNoPicker),
+	"features":                      aiNever(aiNoPicker), // the user turns parts on (features.go); settings_set asks first
 	"setup-show-card":               aiAuto(),
 	"edit-custom-theme":             aiNever(aiNoPicker),
 	"customize-keybindings":         aiNever(aiNoPicker),

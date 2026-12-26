@@ -18,6 +18,7 @@ import (
 	"github.com/amin-jalali/termocode/internal/ai"
 	"github.com/amin-jalali/termocode/internal/confirm"
 	"github.com/amin-jalali/termocode/internal/crash"
+	"github.com/amin-jalali/termocode/internal/features"
 	"github.com/amin-jalali/termocode/internal/ghci"
 	"github.com/amin-jalali/termocode/internal/workflow"
 	"github.com/amin-jalali/termocode/internal/workflow/aistep"
@@ -311,6 +312,9 @@ func (m Model) wfxVisible() bool {
 
 // revealWorkflows shows the view; a narrow window shows the page.
 func (m *Model) revealWorkflows(focus bool) tea.Cmd {
+	if cmd, ok := m.featureGate(features.Workflows); !ok { // features.go
+		return cmd
+	}
 	ws, _ := m.rootDir()
 	m.wfxLoad(ws)
 	m.wfxSyncActivity()

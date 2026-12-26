@@ -115,7 +115,7 @@ func init() {
 // palette's order, with the live keymap's hints.
 func (m *Model) webPaletteEntries() []webproto.PaletteItem {
 	var out []webproto.PaletteItem
-	for _, it := range withKeyHints(m.selfReloadPaletteFilter(paletteItems()), m.keys) {
+	for _, it := range withKeyHints(featurePaletteFilter(m.selfReloadPaletteFilter(paletteItems())), m.keys) {
 		if _, form := webPaletteLaptopForms[it.ID]; form { // its form opens on the laptop (web_palette_forms.go)
 			out = append(out, webproto.PaletteItem{ID: it.ID, Title: it.Title, Keys: it.Hint, Ask: true})
 			continue

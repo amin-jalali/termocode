@@ -2,10 +2,20 @@ package app
 
 import (
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/amin-jalali/termocode/internal/activity"
+	"github.com/amin-jalali/termocode/internal/ai"
 	"github.com/amin-jalali/termocode/internal/features"
+	"github.com/amin-jalali/termocode/internal/keymap"
+	"github.com/amin-jalali/termocode/internal/picker"
+	"github.com/amin-jalali/termocode/internal/toast"
 )
 
 // Features (owner 2026-12-26): the big parts of termocode a user turns
@@ -65,4 +75,188 @@ func setFeature(id string, on bool) error {
 	err = features.Save(path, id, on)
 	featuresForget()
 	return err
+}
+
+// ── Hiding the parts on the laptop ─────────────────────────────────────
+
+// featureViews are the activity views of each part.
+var featureViews = map[string][]activity.View{
+	features.Databases:  {activity.ViewDatabases},
+	features.Containers: {activity.ViewServices},
+	features.Kubernetes: {activity.ViewKubernetes},
+	features.Workflows:  {activity.ViewWorkflows},
+	features.Testing:    {activity.ViewTests},
+}
+
+// applyFeatureViews hides the activity views of the off parts (and shows
+// the others). A hidden view that was showing reads as the Explorer.
+func applyFeatureViews(s features.Set) {
+	var hide []activity.View
+	for _, id := range s.Off() {
+		hide = append(hide, featureViews[id]...)
+	}
+	activity.SetHidden(hide...)
+}
+
+// applyFeatures makes the laptop follow the parts' state now: the
+// activity bar, and an open command palette.
+func (m *Model) applyFeatures() {
+	applyFeatureViews(currentFeatures())
+	m.refreshOpenPalette()
+}
+
+// featurePaletteFilter drops the commands of the off parts.
+func featurePaletteFilter(items []picker.Item) []picker.Item {
+	s := currentFeatures()
+	if len(s.Off()) == 0 {
+		return items
+	}
+	out := make([]picker.Item, 0, len(items))
+	for _, it := range items {
+		if p, ok := features.ForTitle(it.Title); ok && !s.On(p.ID) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+// featureEnableClickMsg is a click on a "… is off" toast: turn it on.
+type featureEnableClickMsg struct{ id string }
+
+// featureOffToast says part id is off; a click turns it on.
+func (m *Model) featureOffToast(id string) tea.Cmd {
+	p, _ := features.Find(id)
+	var cmd tea.Cmd
+	m.toast, cmd = m.toast.PushClick(toast.Info, p.Name+" is off",
+		"Click to turn it on (Preferences: Features…).", featureEnableClickMsg{id: id})
+	return cmd
+}
+
+// featureGate is a way in to part id (a reveal, a key): false and a toast
+// when the part is off.
+func (m *Model) featureGate(id string) (tea.Cmd, bool) {
+	if featureOn(id) {
+		return nil, true
+	}
+	return m.featureOffToast(id), false
+}
+
+// featureOfAction is the part a key's action belongs to (false: core).
+// Send in an .http file is the HTTP client's, in a .sql file the
+// Databases'.
+func (m Model) featureOfAction(a keymap.Action) (string, bool) {
+	switch a {
+	case keymap.ActionRunTests:
+		return features.Testing, true
+	case keymap.ActionServicesFocus:
+		return features.Containers, true
+	case keymap.ActionDatabasesFocus:
+		return features.Databases, true
+	case keymap.ActionHTTPSend:
+		switch strings.ToLower(filepath.Ext(m.editor.Path())) {
+		case ".http", ".rest":
+			return features.HTTP, true
+		case ".sql":
+			return features.Databases, true
+		}
+	}
+	return "", false
+}
+
+// setFeatureNow turns part id on or off, saves it and applies it at once.
+func (m *Model) setFeatureNow(id string, on bool) tea.Cmd {
+	if err := setFeature(id, on); err != nil {
+		return m.pushToastDetail(toast.Errr, "Settings error", err.Error())
+	}
+	m.applyFeatures()
+	p, _ := features.Find(id)
+	word := "off"
+	if on {
+		word = "on"
+	}
+	return m.pushToastDetail(toast.Info, p.Name+" is "+word, "Preferences: Features… changes it.")
+}
+
+// ── Preferences: Features… ─────────────────────────────────────────────
+
+const pickerKindFeatures pickerKindEnum = 2725
+
+func featureWord(on bool) string {
+	if on {
+		return "ON"
+	}
+	return "off"
+}
+
+// featureItems are the list's rows: every part and its state.
+func (m *Model) featureItems() []picker.Item {
+	s := currentFeatures()
+	items := make([]picker.Item, 0, len(features.Parts))
+	for _, p := range features.Parts {
+		items = append(items, picker.Item{ID: p.ID, Title: p.Name + " — " + p.About, Hint: featureWord(s.On(p.ID))})
+	}
+	return items
+}
+
+func (m *Model) openFeaturesPicker() tea.Cmd {
+	m.picker = picker.NewItems(" Features… ", m.featureItems())
+	m.picker.SetWidth(mcpServeStatusWidth(m.w))
+	m.picker.SetNote([]string{"Enter turns a part on or off at once. An off part is hidden: its view, commands, keys and AI tools."})
+	m.picker.SetSize(m.w, m.h)
+	m.pickerOpen = true
+	m.pickerKind = pickerKindFeatures
+	return nil
+}
+
+// onFeaturePicked turns the row's part on or off and keeps the list open
+// on it.
+func (m *Model) onFeaturePicked(id string) tea.Cmd {
+	cmd := m.setFeatureNow(id, !featureOn(id))
+	m.openFeaturesPicker()
+	m.picker.SetCursorID(id)
+	return cmd
+}
+
+// ── Settings rows (the Features group) ─────────────────────────────────
+
+const featureRowPrefix = "setting-feature-"
+
+func init() {
+	for _, p := range features.Parts {
+		settingsRows = append(settingsRows, settingsRow{ID: featureRowPrefix + p.ID, Label: features.Key(p.ID), Kind: "bool",
+			Default: strconv.FormatBool(p.Default),
+			Desc:    "Show " + p.Name + " (" + p.About + "). Off hides its view, commands, keys and AI tools. Same as Preferences: Features…."})
+		aiSettingPolicies[features.Key(p.ID)] = aiConfirm(ai.ClassSettings)
+	}
+}
+
+// featureSettingsCategories puts the rows in the Features group.
+func featureSettingsCategories(cats map[string]string) map[string]string {
+	for _, p := range features.Parts {
+		cats[featureRowPrefix+p.ID] = "Features"
+	}
+	return cats
+}
+
+// featureSettingValue renders a row's value. ok=false: not ours.
+func featureSettingValue(id string) (string, bool) {
+	p, ok := strings.CutPrefix(id, featureRowPrefix)
+	if !ok {
+		return "", false
+	}
+	return strconv.FormatBool(featureOn(p)), true
+}
+
+// applyFeatureSetting checks, saves and applies a row. ok=false: not ours.
+func (m *Model) applyFeatureSetting(id, value string) (tea.Cmd, bool) {
+	p, ok := strings.CutPrefix(id, featureRowPrefix)
+	if !ok {
+		return nil, false
+	}
+	b, err := parseBoolLoose(strings.TrimSpace(value))
+	if err != nil {
+		return m.pushToastDetail(toast.Errr, features.Key(p)+": expected true or false", ""), true
+	}
+	return m.setFeatureNow(p, b), true
 }

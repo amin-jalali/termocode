@@ -52,6 +52,8 @@ func TestMain(m *testing.M) {
 		"TERMOCODE_PLUGINS_DIR":     filepath.Join(home, "plugins"),
 		"TERMOCODE_HEADLESS":        "1",
 		"TERMOCODE_NO_DB_DISCOVERY": "1",
+		// Every part on (features.go); features_test.go checks the defaults.
+		"TERMOCODE_FEATURES": "all",
 		"DISPLAY":                   "",
 		"WAYLAND_DISPLAY":           "",
 		"HTTP_PROXY":                "http://127.0.0.1:9",

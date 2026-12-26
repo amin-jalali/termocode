@@ -127,14 +127,29 @@ type Model struct {
 
 func New() Model { return Model{active: ViewFiles} }
 
-func (m *Model) SetHeight(h int)  { m.h = h }
-func (m *Model) SetActive(v View) { m.active = v }
-func (m Model) Active() View      { return m.active }
+func (m *Model) SetHeight(h int) { m.h = h }
+
+// SetActive makes v the shown view; a hidden view (SetHidden) is refused.
+func (m *Model) SetActive(v View) {
+	if !Hidden(v) {
+		m.active = v
+	}
+}
+
+// Active is the shown view; one hidden since it was set reads as the
+// Explorer.
+func (m Model) Active() View {
+	if Hidden(m.active) {
+		return ViewFiles
+	}
+	return m.active
+}
 
 // lit: the icon of v is drawn active. Kubernetes lights Containers;
 // Worktrees lights Source Control.
 func (m Model) lit(v View) bool {
-	return v == m.active || (v == ViewServices && m.active == ViewKubernetes) || (v == ViewGit && m.active == ViewWorktrees)
+	a := m.Active()
+	return v == a || (v == ViewServices && a == ViewKubernetes) || (v == ViewGit && a == ViewWorktrees)
 }
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) { return m, nil }
@@ -157,7 +172,7 @@ func (m Model) HandleMouse(x, y int, t tea.MouseEventType) (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	if target == m.active {
+	if target == m.Active() {
 		return m, func() tea.Msg { return ToggleSidebarMsg{} }
 	}
 	return m, func() tea.Msg { return SwitchMsg{View: target} }
@@ -338,7 +353,7 @@ func (m Model) View() string {
 	if m.h <= 0 {
 		return ""
 	}
-	key := viewKey{active: m.active, h: m.h, icons: theme.CurrentIconMode, profile: lipgloss.ColorProfile(),
+	key := viewKey{active: m.Active(), h: m.h, icons: theme.CurrentIconMode, profile: lipgloss.ColorProfile(),
 		colors: [6]string{theme.Hex(theme.BgActivityBar), theme.Hex(theme.BorderFocus), theme.Hex(theme.TextMuted),
 			theme.Hex(theme.TextWhite), theme.Hex(theme.BorderDefault), theme.Hex(theme.AccentGreen)}}
 	viewCache.Lock()
