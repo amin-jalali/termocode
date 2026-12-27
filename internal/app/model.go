@@ -1160,6 +1160,7 @@ func (m Model) Init() tea.Cmd {
 	cmds = append(cmds, m.explorer.ScheduleLoads())   // FIX-2: a container root's first listing
 	cmds = append(cmds, wfxBootCmd())                 // WFX-15: the workflow scheduler (workflows_sched.go)
 	cmds = append(cmds, m.devcontainerOfferCmd())     // RC-7: "reopen in a dev container?" (devcontainer_offer.go)
+	cmds = append(cmds, m.featureHintCmd())           // "Turn on Kubernetes?" for a part found but off (features.go)
 	cmds = append(cmds, m.mcpChannelWaitCmd())        // PR-37: messages a server pushes (ai_mcp_channel.go)
 	cmds = append(cmds, aiChatSchedBootCmd())         // CMP-43: scheduled chats (ai_chat_sched.go)
 	cmds = append(cmds, m.aiWakeBootCmd())            // "hi termo" when voice.json turns it on (ai_voice_wake.go)
